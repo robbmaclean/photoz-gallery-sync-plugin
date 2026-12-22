@@ -314,8 +314,12 @@ class Store:
         return {r["snapshot_path"] for r in self._query("SELECT snapshot_path FROM files WHERE snapshot_path IS NOT NULL")}
 
     def file_failed(self, file_id: int, error: str, status: str = PENDING) -> None:
+        # only pending rows change: a concurrent cancellation (deletion) must win
         with self.transaction() as c:
-            c.execute("UPDATE files SET attempts = attempts + 1, last_error = ?, status = ? WHERE id = ?", (error[:500], status, file_id))
+            c.execute(
+                "UPDATE files SET attempts = attempts + 1, last_error = ?, status = ? WHERE id = ? AND status = 'pending'",
+                (error[:500], status, file_id),
+            )
 
     def mark_archived(self, file_id: int, *, archived_at: str, clock_trusted: bool) -> None:
         with self.transaction() as c:

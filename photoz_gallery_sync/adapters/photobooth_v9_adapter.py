@@ -10,6 +10,7 @@ import inspect
 import logging
 import threading
 import time
+import warnings
 from collections.abc import Iterable
 from pathlib import Path
 from uuid import UUID
@@ -20,6 +21,9 @@ from .photobooth_adapter import PhotoboothAdapter
 
 logger = logging.getLogger(__name__)
 
+# Upstream v9 PathType lacks ``cache_ok``; our read-only path queries would log this SAWarning. Harmless.
+warnings.filterwarnings("ignore", message=r"TypeDecorator PathType\(\) will not produce a cache key")
+
 # State machine activity older than this is treated as stale (protects against a missed final transition).
 STALE_ACTIVITY_S = 10 * 60
 
@@ -28,7 +32,8 @@ EXPECTED_HOOK_ARGS = {
     "collection_files_updated": {"files"},
     "collection_files_deleted": {"files"},
     "get_share_links": {"filepath_local", "identifier", "revision"},
-    "sm_after_transition": {"source", "target", "event", "mediaitem_type", "mediaitem"},
+    # pluggy omits parameters with defaults (``mediaitem=None``) from argnames
+    "sm_after_transition": {"source", "target", "event", "mediaitem_type"},
     "start": set(),
     "stop": set(),
     "get_stats": set(),
@@ -167,7 +172,8 @@ class PhotoboothV9Adapter(PhotoboothAdapter):
 
         engine, _, Cacheditem = self._db()
         with Session(engine) as session:
-            return [Path(p) for p in session.scalars(select(Cacheditem.filepath).where(Cacheditem.mediaitem_id == UUID(identifier))).all()]
+            stmt = select(Cacheditem.filepath).where(Cacheditem.mediaitem_id == UUID(identifier))
+            return [Path(p) for p in session.scalars(stmt).all()]
 
     def media_dir(self) -> Path:
         from photobooth import MEDIA_PATH

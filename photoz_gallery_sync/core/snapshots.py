@@ -85,7 +85,10 @@ class SnapshotDir:
     @staticmethod
     def remove(path: Path | str | None) -> None:
         if path:
-            Path(path).unlink(missing_ok=True)
+            try:
+                Path(path).unlink(missing_ok=True)
+            except OSError:
+                pass  # e.g. open for upload on Windows; reported later as an unreferenced snapshot
 
     def recover(self, referenced: set[str]) -> tuple[int, int]:
         """Finish interrupted commits and remove unreferenced partial files. Returns (finished, removed)."""

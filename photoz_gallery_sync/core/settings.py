@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 
 
 @dataclass(frozen=True)
@@ -34,8 +35,9 @@ class SyncSettings:
 
     def problems(self) -> list[str]:
         out = []
-        if not self.base_url.startswith("https://"):
-            out.append("gallery base URL must use https://")
+        host = urlparse(self.base_url).hostname
+        if not self.base_url.startswith("https://") and not (self.base_url.startswith("http://") and host in ("localhost", "127.0.0.1")):
+            out.append("gallery base URL must use https:// (plain http is only allowed for localhost testing)")
         if not self.device_id.strip():
             out.append("device ID is not configured")
         if not self.device_api_token.strip():

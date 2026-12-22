@@ -407,6 +407,9 @@ class SyncEngine:
             return False
         snapshot = Path(row["snapshot_path"]) if row["snapshot_path"] else None
         if snapshot is None or not snapshot.is_file():
+            current = self.store.get_file(row["id"])
+            if current is None or current["status"] != "pending":
+                return False  # cancelled concurrently by a deletion
             logger.error(f"snapshot missing for {row['identifier']} {row['file_role']} r{row['revision']}")
             self.store.file_failed(row["id"], "snapshot file missing", status=LOST)
             return False
