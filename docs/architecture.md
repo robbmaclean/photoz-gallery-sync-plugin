@@ -1,0 +1,88 @@
+# Architecture
+
+## Overview
+
+```
+photobooth-app (v9.2.2, pipx, systemd user service, cwd ~/photobooth-data)
+ └─ plugins/photoz_gallery_sync/            ← this repo's package, discovered by photobooth-app
+     photoz_gallery_sync.py                 entry: PhotozGallerySync = factory.plugin_class(version)
+     adapters/                              ── everything photobooth-app-version specific ──
+       photobooth_adapter.py                PhotoboothAdapter (ABC, version independent)
+       adapter_factory.py                   version detection + selection (PhotoboothAdapterFactory)
+       photobooth_v9_adapter.py             PhotoboothV9Adapter: DB/model queries, delete, cache, state
+       photobooth_v9_plugin.py              pluggy hookimpls + Admin Center stats (thin, delegates)
+       photobooth_v9_config.py              Admin Center config (pydantic BaseConfig)
+       inert_plugin.py                      registered on unsupported versions (no hooks)
+     core/                                  ── version independent, no photobooth imports ──
+       engine.py                            SyncEngine: hook handlers + background worker
+       store.py                             durable SQLite state (queue, tombstones, tokens, cursor)
+       snapshots.py                         immutable file snapshots (crash-safe)
+       api_client.py                        HTTPS client for the gallery API v1
+       retention.py                         local retention planning
+       tokens.py / clock.py / settings.py / models.py / util.py
+
+~/photobooth-data/photoz-gallery-sync/      plugin-owned state (0700)
+    state.sqlite                            WAL, synchronous=FULL (0600)
+    snapshots/                              immutable copies awaiting upload
+~/photobooth-data/config/plugin_photoz_gallery_sync.json   Admin Center config incl. device token (0600)
+```
+
+## Data flow
+
+1. **Capture / edit (app thread, local only).** photobooth-app commits the media row, then calls
+   `collection_files_added` / `collection_files_updated` with file paths. The engine:
+   - looks the path up via the adapter (read-only SQLAlchemy query on `Mediaitem`),
+   - upserts the item in `media` (identifiers, job, type, visibility, capture time + clock trust, boot id),
+   - snapshots the file: processed files are **copied** (v9 overwrites them in place on edits), camera
+     originals are **hard-linked** (never rewritten in v9; survives app deletion/bulk clear),
+   - re-reads the revision after copying; if it changed, the snapshot is discarded and a revision gap is
+     recorded instead of risking a mislabeled revision,
+   - inserts an upload row (`files`) and wakes the worker. No network access.
+2. **QR code (app thread, local only).** `get_share_links` returns `<base>/share/<token>`. The token is
+   created (256-bit, URL-safe) and committed before it is returned; it is stable per media item.
+3. **Worker (one background thread).** Each cycle:
+   - startup recovery (finish/remove `.partial` snapshots, re-queue `rejected`),
+   - periodic reconciliation (every `sync_interval_seconds`): finds items/revisions not queued, marks
+     vanished items `missing` (never treated as deletions), re-applies tombstones to restored items,
+   - applies pending local deletions through the application (`delete_item`),
+   - network (skipped while paused): push kiosk tombstones → upload queue (priority: visible processed,
+     hidden processed, originals; per-file backoff with jitter) → register late share tokens → pull the
+     gallery deletion feed (periodic),
+   - applies newly learned deletions, then retention (periodic, if enabled).
+4. **Deletion hook.** `collection_files_deleted` fires after the row is gone, so the engine resolves the
+   path from its own `media` table. If a plugin-initiated deletion is in progress for the item, it is
+   ignored (no feedback loop). Otherwise it is an intentional kiosk deletion: a `deletions` row
+   (`origin=kiosk`, `remote=pending`) is written, related uploads are cancelled, and a collage/animation/
+   multicamera deletion is widened to the whole job (remaining items deleted through the app).
+
+## Durable state (`state.sqlite`)
+
+| Table | Purpose |
+|---|---|
+| `media` | filename ↔ identifier ↔ job mapping, capture metadata, latest snapshotted revision, local state (`present`/`missing`/`deleted`), event |
+| `files` | upload queue + archive ledger: one row per processed revision / original content, status `pending`/`archived`/`conflict`/`rejected`/`lost`/`cancelled`, archive sequence and time |
+| `share_tokens` | raw token (local only), hash, created time + clock trust, registration status (`unregistered`/`registered`/`revoked`/`rejected`, last two terminal) |
+| `deletions` | every deletion intent with `origin` (`kiosk`/`gallery`/`retention`), `scope`, local and remote status. Tombstones = kiosk/gallery origins |
+| `meta` | deletion feed cursor, archive sequence counter, schema version |
+| `events` | event info returned by upload acknowledgments |
+| `revision_gaps` | revisions that could not be preserved (`overlapping_edit`, `not_observed`) |
+
+## Failure handling
+
+- Hooks catch every exception; the photo booth never sees plugin errors.
+- Network errors pause the network part with capped backoff; new media wakes the worker immediately.
+- 401/403 pause 10 min; 426/unsupported pause 1 h; 409 is terminal per file; 410 applies a tombstone.
+- Archival requires a matching acknowledgment (`status`, identifier, role, revision, sha256).
+- Crash windows are covered by: atomic snapshot protocol, transactional cursor updates, resumable deletion
+  rows, and reconciliation. See [compatibility.md](compatibility.md) for the remaining upstream limitations.
+
+## Retention (disabled + dry-run by default)
+
+A capture job is removable when every item is known, every processed latest revision and original is
+archived, no file is pending/conflicted/rejected/lost, the app revision equals the archived revision, the
+job is not the newest job, not active (state machine), and not touched in the last 15 minutes.
+Normal mode also requires the grace period, measured only with a synchronized clock at archive time and now.
+Under disk pressure (`free < max(min GiB, % of size)`), eligible jobs are removed oldest-archived-first
+regardless of grace until enough space is free. Before deleting, the gallery is asked (`GET /media`) and a
+definite mismatch vetoes removal. Removal uses the app's delete mechanism, then deletes the item's cache
+files and (for retention only) recycle-bin copies of archived originals. Retention never creates tombstones.

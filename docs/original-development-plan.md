@@ -1,3 +1,5 @@
+> Saved verbatim from the original planning conversation. Only email link-protection wrappers were removed from URLs.
+> The project was later renamed from "GallerySync"/`gallerysync` to **photoz-gallery-sync-plugin** (Python package `photoz_gallery_sync`).
 
 # GallerySync — Photo Booth Integration Plugin
 
@@ -9,7 +11,7 @@ GallerySync will replace photobooth-app's built-in Rclone synchronizer with a pu
 
 The gallery application is hosted at:
 
-https://urldefense.com/v3/__https://photoz.robbmaclean.com__;!!C8mu0vCj!crpnIob-7N0lJWaKT9E9PoNMvzKqGlkhlcZKt7Z3HleCaV0PL7craYRNui4F7DvNrDRt0L1u6ebdIAJ8vOk$ 
+https://photoz.robbmaclean.com 
 
 The photo booth should behave like a dedicated appliance that requires virtually no operator intervention.
 
@@ -51,7 +53,7 @@ The initial target environment is:
 - Chromium running in kiosk mode.
 - photobooth-app running as a systemd user service.
 - Application working directory: `~/photobooth-data`.
-- Application available at `https://urldefense.com/v3/__http://localhost:8000__;!!C8mu0vCj!crpnIob-7N0lJWaKT9E9PoNMvzKqGlkhlcZKt7Z3HleCaV0PL7craYRNui4F7DvNrDRt0L1u6ebdxLymNDw$ `.
+- Application available at `http://localhost:8000`.
 
 Multiple independently configured photo booths may eventually upload to the same gallery.
 
@@ -59,9 +61,9 @@ The kiosk may remain unplugged for weeks or months between events and may have u
 
 Official upstream references:
 
-https://urldefense.com/v3/__https://photobooth-app.org/__;!!C8mu0vCj!crpnIob-7N0lJWaKT9E9PoNMvzKqGlkhlcZKt7Z3HleCaV0PL7craYRNui4F7DvNrDRt0L1u6ebdzkmVfqk$ 
+https://photobooth-app.org/ 
 
-https://urldefense.com/v3/__https://github.com/photobooth-app/photobooth-app/tree/v9.2.2__;!!C8mu0vCj!crpnIob-7N0lJWaKT9E9PoNMvzKqGlkhlcZKt7Z3HleCaV0PL7craYRNui4F7DvNrDRt0L1u6ebdqvP-wkg$ 
+https://github.com/photobooth-app/photobooth-app/tree/v9.2.2 
 
 Inspect the actual v9.2.2 source code before implementing integration points. Do not assume that documentation for newer versions applies.
 
@@ -318,7 +320,7 @@ The integration API version is independent of the photobooth-app version.
 
 Base URL:
 
-    https://urldefense.com/v3/__https://photoz.robbmaclean.com/api/v1/__;!!C8mu0vCj!crpnIob-7N0lJWaKT9E9PoNMvzKqGlkhlcZKt7Z3HleCaV0PL7craYRNui4F7DvNrDRt0L1u6ebdInyKdWc$ 
+    https://photoz.robbmaclean.com/api/v1/ 
 
 Use HTTPS and device-specific authentication:
 
@@ -465,7 +467,7 @@ The gallery should not need to store the raw token.
 
 The QR URL must be exactly this conceptual format:
 
-    https://urldefense.com/v3/__https://photoz.robbmaclean.com/share/*7Bshare_token*7D__;JSU!!C8mu0vCj!crpnIob-7N0lJWaKT9E9PoNMvzKqGlkhlcZKt7Z3HleCaV0PL7craYRNui4F7DvNrDRt0L1u6ebdQocy-uw$ 
+    https://photoz.robbmaclean.com/share/{share_token} 
 
 The only dynamic value required is the share token.
 

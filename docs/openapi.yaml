@@ -1,0 +1,225 @@
+openapi: 3.1.0
+info:
+  title: Photoz gallery integration API
+  version: "1.0.0"
+  description: >
+    Device integration API used by photoz-gallery-sync-plugin (photobooth-app plugin).
+    See docs/api-contract.md for semantics. Integration API version is independent of photobooth-app.
+servers:
+  - url: https://photoz.robbmaclean.com/api/v1
+security:
+  - deviceToken: []
+components:
+  securitySchemes:
+    deviceToken:
+      type: http
+      scheme: bearer
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            retryable: { type: boolean }
+        deletion:
+          $ref: "#/components/schemas/DeletionRecord"
+    Event:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        settings: { type: object, additionalProperties: true }
+    UploadMetadata:
+      type: object
+      required: [device_id, photobooth_version, identifier, job_identifier, revision, media_type, show_in_gallery,
+                 captured_at, capture_time_trusted, file_role, filename, content_type, byte_size, sha256]
+      properties:
+        device_id: { type: string }
+        photobooth_version: { type: string }
+        plugin_version: { type: string }
+        identifier: { type: string, format: uuid }
+        job_identifier: { type: string, format: uuid }
+        revision: { type: integer, minimum: 0 }
+        media_type: { type: string, examples: [image, collage, animation, video, multicamera] }
+        show_in_gallery: { type: boolean }
+        captured_at: { type: [string, "null"], format: date-time }
+        capture_time_trusted: { type: boolean }
+        capture_time_source:
+          type: string
+          enum: [device_clock_synchronized, device_clock_unsynchronized, corrected_after_sync, unknown]
+        component_index: { type: [integer, "null"], minimum: 0 }
+        file_role: { type: string, enum: [processed, original] }
+        filename: { type: string }
+        content_type: { type: string }
+        byte_size: { type: integer, minimum: 0 }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        photo_share_token_hash: { type: string, pattern: "^[0-9a-f]{64}$" }
+        token_created_at: { type: string, format: date-time }
+        token_created_at_trusted: { type: boolean }
+    ArchivalAck:
+      type: object
+      required: [status, identifier, revision, file_role, sha256]
+      properties:
+        status: { type: string, const: archived }
+        identifier: { type: string, format: uuid }
+        revision: { type: integer }
+        file_role: { type: string, enum: [processed, original] }
+        sha256: { type: string }
+        event_created: { type: boolean }
+        event: { $ref: "#/components/schemas/Event" }
+        share_token_status: { type: string, enum: [registered, revoked, rejected] }
+    DeletionRecord:
+      type: object
+      required: [operation_id, scope, target_identifier]
+      properties:
+        operation_id: { type: string }
+        scope: { type: string, enum: [media, job] }
+        target_identifier: { type: string, format: uuid }
+        deleted_at: { type: string, format: date-time }
+  responses:
+    Error:
+      description: Machine-readable error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+paths:
+  /media:
+    post:
+      summary: Upload one immutable media file with metadata
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [metadata, file]
+              properties:
+                metadata: { $ref: "#/components/schemas/UploadMetadata" }
+                file: { type: string, format: binary }
+            encoding:
+              metadata: { contentType: application/json }
+      responses:
+        "200": { description: Already archived (exact retry), content: { application/json: { schema: { $ref: "#/components/schemas/ArchivalAck" } } } }
+        "201": { description: Archived, content: { application/json: { schema: { $ref: "#/components/schemas/ArchivalAck" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "410": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "426": { $ref: "#/components/responses/Error" }
+        "5XX": { $ref: "#/components/responses/Error" }
+  /media/{identifier}:
+    get:
+      summary: Archival status of a media item for the authenticated device
+      parameters:
+        - { name: identifier, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [identifier, files, deleted]
+                properties:
+                  identifier: { type: string, format: uuid }
+                  event_id: { type: [string, "null"] }
+                  files:
+                    type: array
+                    items:
+                      type: object
+                      required: [file_role, sha256]
+                      properties:
+                        file_role: { type: string, enum: [processed, original] }
+                        revision: { type: integer }
+                        sha256: { type: string }
+                  deleted: { type: boolean }
+                  share_token_status: { type: string, enum: [none, registered, revoked, rejected] }
+        "404": { $ref: "#/components/responses/Error" }
+  /media/{identifier}/share-token:
+    put:
+      summary: Register a share token hash for an already uploaded media item
+      parameters:
+        - { name: identifier, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id, photo_share_token_hash, token_created_at, token_created_at_trusted]
+              properties:
+                device_id: { type: string }
+                photo_share_token_hash: { type: string, pattern: "^[0-9a-f]{64}$" }
+                token_created_at: { type: string, format: date-time }
+                token_created_at_trusted: { type: boolean }
+      responses:
+        "200":
+          description: Registration result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [registered, revoked, rejected] }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "410": { $ref: "#/components/responses/Error" }
+  /deletions:
+    post:
+      summary: Record an intentional deletion (tombstone) from the photo booth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation_id, device_id, scope, identifier]
+              properties:
+                operation_id: { type: string }
+                device_id: { type: string }
+                scope: { type: string, enum: [media, job] }
+                identifier: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Tombstone persisted (idempotent)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, operation_id]
+                properties:
+                  status: { type: string, const: tombstoned }
+                  operation_id: { type: string }
+    get:
+      summary: Deletion feed with an opaque persistent cursor
+      parameters:
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: Page of deletion records
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deletions, next_cursor, has_more]
+                properties:
+                  deletions: { type: array, items: { $ref: "#/components/schemas/DeletionRecord" } }
+                  next_cursor: { type: string }
+                  has_more: { type: boolean }
+  /events/{event_id}/settings:
+    get:
+      summary: Event metadata and integration settings (never required for offline operation)
+      parameters:
+        - { name: event_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Event, content: { application/json: { schema: { $ref: "#/components/schemas/Event" } } } }
+        "404": { $ref: "#/components/responses/Error" }
