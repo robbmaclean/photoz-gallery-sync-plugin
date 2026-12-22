@@ -1,0 +1,46 @@
+# Local development and CI. Usage: see "Local development quick start" in README.md.
+#   docker compose build
+#   docker compose run --rm test
+x-dev: &dev
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+  image: photoz-gallery-sync-plugin-dev
+  volumes:
+    - .:/workspace
+    - pip-cache:/root/.cache/pip
+  environment:
+    PYTEST_ADDOPTS: "-p no:cacheprovider"
+
+services:
+  shell:
+    <<: *dev
+    command: bash
+  test:            # all automated tests: unit + integration against the real photobooth-app 9.2.2
+    <<: *dev
+    command: pytest
+  unit:
+    <<: *dev
+    command: pytest -m "not photobooth"
+  integration:
+    <<: *dev
+    command: pytest -m photobooth
+  lint:
+    <<: *dev
+    command: sh -c "ruff check . && ruff format --check ."
+  format:          # applies lint fixes and formatting to the source tree
+    <<: *dev
+    command: sh -c "ruff check --fix . && ruff format ."
+  build:           # wheel + metadata check -> ./dist on the host
+    <<: *dev
+    command: sh -c "rm -rf dist && python -m build --wheel --no-isolation --outdir dist && twine check --strict dist/*"
+  package-test:    # installs the built wheel from ./dist into a real pipx photobooth-app environment
+    <<: *dev
+    command: python tools/package_lifecycle_test.py --wheel-dir dist
+  lock:            # regenerates requirements/dev.txt from requirements/dev.in
+    <<: *dev
+    entrypoint: []
+    command: sh tools/lock_requirements.sh
+
+volumes:
+  pip-cache:

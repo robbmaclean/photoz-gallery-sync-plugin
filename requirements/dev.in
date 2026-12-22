@@ -1,0 +1,8 @@
+# Top-level development dependencies. Regenerate the lock with: docker compose run --rm lock
+# photobooth-app is the exact verified version (integration tests run against the real package).
+photobooth-app==9.2.2
+pytest
+ruff
+build
+hatchling==1.27.0
+twine
