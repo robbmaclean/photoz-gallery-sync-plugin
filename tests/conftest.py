@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 import requests
 
-from photoz_gallery_sync.core.api_client import GalleryClient
-from photoz_gallery_sync.core.engine import SyncEngine
-from photoz_gallery_sync.core.settings import SyncSettings
-from photoz_gallery_sync.core.store import Store
+from photoz_gallery_sync_plugin.core.api_client import GalleryClient
+from photoz_gallery_sync_plugin.core.engine import SyncEngine
+from photoz_gallery_sync_plugin.core.settings import SyncSettings
+from photoz_gallery_sync_plugin.core.store import Store
 
 from .fakes import FakeAdapter, FakeClock
 from .mock_gallery import MockGallery

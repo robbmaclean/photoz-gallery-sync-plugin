@@ -1,13 +1,14 @@
 """Integration tests against the real photobooth-app v9 code (plugin discovery, hooks, database, services).
 
-Runs only where photobooth-app is installed, e.g.:
-    uv venv .venv-pb --python 3.13 && uv pip install --python .venv-pb "photobooth-app==9.2.2" pytest
-    .venv-pb/bin/python -m pytest tests/test_photobooth_v9_integration.py
+Runs in the Docker dev environment (``docker compose run --rm integration``), where photobooth-app 9.2.2 is
+installed and this project is installed in editable mode, so photobooth-app discovers the plugin through its
+real ``photobooth11`` entry point. A duplicate copy in ``./plugins/`` is added to check it is ignored safely.
 photobooth-app creates its data folders in the current directory on import, so the tests run in a temp dir.
 """
 
 from __future__ import annotations
 
+import importlib.metadata
 import importlib.util
 import json
 import os
@@ -25,10 +26,14 @@ from .mock_gallery import MockGallery
 pytestmark = [
     pytest.mark.photobooth,
     pytest.mark.skipif(importlib.util.find_spec("photobooth") is None, reason="photobooth-app is not installed"),
+    pytest.mark.skipif(
+        not any(ep.name == "photoz_gallery_sync_plugin" for ep in importlib.metadata.entry_points(group="photobooth11")),
+        reason="project is not installed (pip install -e .), so the entry point cannot be discovered",
+    ),
 ]
 
-PLUGIN_NAME = "photoz_gallery_sync.photoz_gallery_sync"
-REPO_PACKAGE = Path(__file__).resolve().parents[1] / "photoz_gallery_sync"
+PLUGIN_NAME = "photoz_gallery_sync_plugin.photoz_gallery_sync_plugin"
+REPO_PACKAGE = Path(__file__).resolve().parents[1] / "photoz_gallery_sync_plugin"
 
 
 def wait_for(condition, timeout: float = 15.0) -> None:
@@ -47,7 +52,7 @@ def app(tmp_path_factory):
     os.chdir(workdir)
     gallery = MockGallery().__enter__()
     try:
-        shutil.copytree(REPO_PACKAGE, workdir / "plugins" / "photoz_gallery_sync", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(REPO_PACKAGE, workdir / "plugins" / "photoz_gallery_sync_plugin", ignore=shutil.ignore_patterns("__pycache__"))
         (workdir / "config").mkdir()
         (workdir / "config" / "plugin_photoz_gallery_sync.json").write_text(
             json.dumps(
@@ -107,11 +112,12 @@ def app(tmp_path_factory):
         os.chdir(previous_cwd)
 
 
-def test_plugin_is_discovered_from_plugins_dir(app):
-    from photoz_gallery_sync.adapters.photobooth_v9_plugin import PhotozGallerySyncV9
+def test_plugin_is_discovered_once_through_entry_point(app):
+    from photoz_gallery_sync_plugin.adapters.photobooth_v9_plugin import PhotozGallerySyncV9
 
     plugin = app.pm.get_plugin(PLUGIN_NAME)
     assert isinstance(plugin, PhotozGallerySyncV9)
+    assert [p for p in app.pm.get_plugins() if isinstance(p, PhotozGallerySyncV9)] == [plugin]  # duplicate dir copy ignored
     assert PLUGIN_NAME in app.container.pluginmanager_service.list_configurable_plugins()
     schema = plugin._config.get_schema()
     assert "connection" in schema["properties"]
@@ -119,7 +125,7 @@ def test_plugin_is_discovered_from_plugins_dir(app):
 
 
 def test_v9_adapter_satisfies_contract(app):
-    from photoz_gallery_sync.adapters.photobooth_v9_adapter import PhotoboothV9Adapter
+    from photoz_gallery_sync_plugin.adapters.photobooth_v9_adapter import PhotoboothV9Adapter
 
     adapter = PhotoboothV9Adapter("9.2.2")
 

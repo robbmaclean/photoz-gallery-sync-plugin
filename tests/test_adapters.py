@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from photoz_gallery_sync.adapters.adapter_factory import PhotoboothAdapterFactory, VersionSupport, classify_version
-from photoz_gallery_sync.adapters.inert_plugin import InertPlugin
+from photoz_gallery_sync_plugin.adapters.adapter_factory import PhotoboothAdapterFactory, VersionSupport, classify_version
+from photoz_gallery_sync_plugin.adapters.inert_plugin import InertPlugin
 
 from .adapter_contract import check_adapter_contract
 from .fakes import FakeAdapter
@@ -40,3 +40,24 @@ def test_unsupported_versions_register_an_inert_plugin(version):
     assert PhotoboothAdapterFactory.plugin_class(version) is InertPlugin
     assert PhotoboothAdapterFactory.create(version) is None
     assert not [name for name in dir(InertPlugin) if not name.startswith("_")]  # implements no hooks
+
+
+def test_package_dependency_matches_verified_versions():
+    import tomllib
+    from pathlib import Path
+
+    from photoz_gallery_sync_plugin.adapters.adapter_factory import VERIFIED_VERSIONS
+
+    project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())["project"]
+    pins = [d for d in project["dependencies"] if d.startswith("photobooth-app")]
+    assert pins == [f"photobooth-app=={v}" for v in sorted(VERIFIED_VERSIONS)], "keep pyproject pin and VERIFIED_VERSIONS in sync"
+    assert project["entry-points"]["photobooth11"] == {"photoz_gallery_sync_plugin": "photoz_gallery_sync_plugin.photoz_gallery_sync_plugin"}
+
+
+def test_second_registration_is_rejected_the_way_photobooth_skips_broken_plugins(monkeypatch):
+    from photoz_gallery_sync_plugin.adapters import single_instance
+
+    monkeypatch.setattr(single_instance, "_instance_created", False)
+    InertPlugin()
+    with pytest.raises(AttributeError):  # photobooth-app v9 catches AttributeError and skips the duplicate
+        InertPlugin()

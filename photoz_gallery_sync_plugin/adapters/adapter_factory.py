@@ -10,6 +10,8 @@ from .photobooth_adapter import PhotoboothAdapter
 
 logger = logging.getLogger(__name__)
 
+# Single source of the photobooth-app compatibility policy. The wheel's dependency in pyproject.toml
+# (``photobooth-app==9.2.2``) must allow exactly these versions; tests/test_adapters.py enforces that.
 VERIFIED_VERSIONS = frozenset({"9.2.2"})
 SUPPORTED_MAJORS = frozenset({9})
 

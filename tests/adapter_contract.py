@@ -9,7 +9,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
-from photoz_gallery_sync.adapters.photobooth_adapter import PhotoboothAdapter
+from photoz_gallery_sync_plugin.adapters.photobooth_adapter import PhotoboothAdapter
 
 
 def check_adapter_contract(adapter: PhotoboothAdapter, create_collage_job: Callable[[], tuple[list[str], str]]) -> None:

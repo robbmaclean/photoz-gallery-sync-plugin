@@ -1,21 +1,48 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
 [project]
 name = "photoz-gallery-sync-plugin"
 dynamic = ["version"]
-description = "photobooth-app plugin that archives media to the Photoz gallery over an authenticated HTTPS API"
-requires-python = ">=3.11"
+description = "photobooth-app plugin that archives kiosk media to the Photoz gallery over an authenticated HTTPS API"
 readme = "README.md"
-# Runtime dependencies are provided by photobooth-app itself (requests, pydantic, SQLAlchemy, pluggy).
-dependencies = []
+requires-python = ">=3.11"
+# Exact, tested photobooth-app version (see adapters/adapter_factory.py VERIFIED_VERSIONS). Broaden only after
+# compatibility testing. All other runtime dependencies (requests, pydantic, SQLAlchemy, pluggy) come with photobooth-app.
+dependencies = ["photobooth-app==9.2.2"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.13",
+  "Operating System :: POSIX :: Linux",
+  "Topic :: Multimedia :: Graphics :: Capture :: Digital Camera",
+]
 
-[project.optional-dependencies]
-dev = ["pytest>=8", "requests>=2.31", "ruff>=0.6"]
+[project.urls]
+Homepage = "https://github.com/robbmaclean/photoz-gallery-sync-plugin"
+Issues = "https://github.com/robbmaclean/photoz-gallery-sync-plugin/issues"
+
+# photobooth-app v9 discovers installed plugins in the entry point group "photobooth11"
+# (verified in photobooth-app 9.2.2 src/photobooth/plugins/__init__.py; newer docs mention another name).
+[project.entry-points.photobooth11]
+photoz_gallery_sync_plugin = "photoz_gallery_sync_plugin.photoz_gallery_sync_plugin"
+
+[tool.hatch.version]
+path = "photoz_gallery_sync_plugin/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["photoz_gallery_sync_plugin"]
+dev-mode-dirs = ["."]  # editable installs (Docker dev image) use a plain .pth file
+
+[tool.hatch.build.targets.sdist]
+include = ["photoz_gallery_sync_plugin", "README.md", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra"
 filterwarnings = ["ignore:TypeDecorator PathType"]
-markers = ["photobooth: requires photobooth-app installed (adapter contract tests against the real v9 code)"]
+markers = ["photobooth: requires photobooth-app installed (integration tests against the real v9 code)"]
 
 [tool.ruff]
 line-length = 150

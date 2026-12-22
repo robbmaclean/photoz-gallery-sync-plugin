@@ -14,7 +14,19 @@ from typing import Any
 from .models import MediaRecord
 from .util import to_iso, utc_now
 
+# State schema versioning (see docs/decisions.md D17):
+# - SCHEMA_VERSION: version this release writes. Bump it and add MIGRATIONS[n] for every schema change.
+# - MIN_READER_VERSION: oldest schema version whose code can still safely use a database at SCHEMA_VERSION.
+#   Keep it unchanged for additive changes (new tables/nullable columns) so rollbacks keep working;
+#   raise it only for incompatible changes. Older releases then refuse to open the state instead of corrupting it.
 SCHEMA_VERSION = 1
+MIN_READER_VERSION = 1
+MIGRATIONS: dict[int, list[str]] = {}
+
+
+class StateVersionError(RuntimeError):
+    """The state database was written by a newer, incompatible plugin release."""
+
 
 # file statuses
 PENDING = "pending"
@@ -127,14 +139,47 @@ class Store:
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None, timeout=30)
         self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute("PRAGMA synchronous=FULL")
-        self._conn.executescript(_SCHEMA)
-        self._set_meta_default("schema_version", str(SCHEMA_VERSION))
+        try:
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA synchronous=FULL")
+            self._migrate()
+        except BaseException:
+            self._conn.close()
+            raise
         if os.name == "posix":
             for p in (path, Path(f"{path}-wal"), Path(f"{path}-shm")):
                 if p.exists():
                     os.chmod(p, 0o600)
+
+    def _migrate(self) -> None:
+        has_meta = self._conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").fetchone()
+        stored = int(self.get_meta("schema_version") or 0) if has_meta else 0
+        min_reader = int(self.get_meta("min_reader_version") or 1) if has_meta else 1
+        if min_reader > SCHEMA_VERSION:
+            # written by a newer plugin release with an incompatible change: never touch it
+            raise StateVersionError(
+                f"plugin state {self.path} uses schema {stored} which needs plugin schema >= {min_reader} (this release: {SCHEMA_VERSION}); "
+                "install a newer photoz-gallery-sync-plugin release. Nothing was changed."
+            )
+        if stored >= SCHEMA_VERSION:
+            return  # current, or newer but declared readable by this release (additive changes only)
+        if stored:
+            backup = self.path.with_name(f"{self.path.name}.schema{stored}.bak")
+            dest = sqlite3.connect(backup)
+            try:
+                self._conn.backup(dest)
+            finally:
+                dest.close()
+        with self.transaction() as c:
+            if stored == 0:
+                for statement in _SCHEMA.split(";"):
+                    if statement.strip():
+                        c.execute(statement)
+            for version in range(max(stored, 1) + 1, SCHEMA_VERSION + 1):
+                for statement in MIGRATIONS[version]:
+                    c.execute(statement)
+            self.set_meta("schema_version", str(SCHEMA_VERSION), c)
+            self.set_meta("min_reader_version", str(MIN_READER_VERSION), c)
 
     def close(self) -> None:
         with self._lock:
@@ -161,10 +206,6 @@ class Store:
         return rows[0] if rows else None
 
     # ---------------------------------------------------------------- meta
-    def _set_meta_default(self, key: str, value: str) -> None:
-        with self.transaction() as c:
-            c.execute("INSERT OR IGNORE INTO meta(key, value) VALUES (?, ?)", (key, value))
-
     def get_meta(self, key: str) -> str | None:
         row = self._one("SELECT value FROM meta WHERE key = ?", (key,))
         return row["value"] if row else None

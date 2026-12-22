@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 
-from photoz_gallery_sync.core.tokens import hash_share_token
+from photoz_gallery_sync_plugin.core.tokens import hash_share_token
 
 
 def processed_uploads(state, identifier):

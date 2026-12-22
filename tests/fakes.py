@@ -8,8 +8,8 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from photoz_gallery_sync.adapters.photobooth_adapter import PhotoboothAdapter
-from photoz_gallery_sync.core.models import MediaRecord
+from photoz_gallery_sync_plugin.adapters.photobooth_adapter import PhotoboothAdapter
+from photoz_gallery_sync_plugin.core.models import MediaRecord
 
 
 class FakeClock:

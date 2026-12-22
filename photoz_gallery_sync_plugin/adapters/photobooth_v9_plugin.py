@@ -20,10 +20,18 @@ from ..core.store import Store
 from .adapter_factory import PhotoboothAdapterFactory, VersionSupport, classify_version, detect_photobooth_version
 from .photobooth_v9_adapter import PhotoboothV9Adapter
 from .photobooth_v9_config import CONFIG_FILE, PhotozGallerySyncConfig
+from .single_instance import claim_single_instance
 
 logger = logging.getLogger(__name__)
 
 STATE_DIR = Path("photoz-gallery-sync")  # relative to photobooth-app's working directory (~/photobooth-data)
+
+
+def _other_copies(own: object) -> list[str]:
+    """Names of other registered copies of this plugin (e.g. a legacy directory install under another name)."""
+    from photobooth.plugins import pm
+
+    return [name for name, plugin in pm.list_name_plugin() if plugin is not own and name.split(".")[0].startswith("photoz_gallery_sync")]
 
 
 def _restrict_permissions(path: Path, mode: int) -> None:
@@ -36,6 +44,7 @@ def _restrict_permissions(path: Path, mode: int) -> None:
 
 class PhotozGallerySyncV9(BasePlugin[PhotozGallerySyncConfig]):
     def __init__(self) -> None:
+        claim_single_instance()
         super().__init__()
         self._config = PhotozGallerySyncConfig()
         self._adapter: PhotoboothV9Adapter | None = None
@@ -66,6 +75,12 @@ class PhotozGallerySyncV9(BasePlugin[PhotozGallerySyncConfig]):
             logger.info("photoz-gallery-sync is disabled")
             return
 
+        duplicates = _other_copies(self)
+        if duplicates:
+            self._status = f"disabled: another copy of this plugin is registered ({', '.join(duplicates)}); remove it from ./plugins/"
+            logger.error(f"photoz-gallery-sync {self._status}")
+            return
+
         version = detect_photobooth_version()
         support = classify_version(version)
         if support is VersionSupport.UNSUPPORTED or (support is VersionSupport.UNVERIFIED and not cfg.advanced.allow_unverified_photobooth_version):
@@ -88,7 +103,8 @@ class PhotozGallerySyncV9(BasePlugin[PhotozGallerySyncConfig]):
             device_api_token=cfg.connection.device_api_token.get_secret_value(),
             state_dir=state_dir,
             sync_interval_s=float(cfg.connection.sync_interval_seconds),
-            retention_enabled=cfg.retention.enabled,
+            # never delete locally when compatibility is uncertain
+            retention_enabled=cfg.retention.enabled and support is VersionSupport.VERIFIED,
             retention_dry_run=cfg.retention.dry_run,
             retention_grace_hours=cfg.retention.grace_period_hours,
             min_free_space_gib=cfg.retention.min_free_space_gib,
