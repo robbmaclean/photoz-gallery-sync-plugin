@@ -57,3 +57,12 @@ such as `share.check_link_connection`, but never changes them.
 ### D13 — Unverified 9.x versions
 Only versions in `VERIFIED_VERSIONS` run by default. Other 9.x releases require
 `advanced.allow_unverified_photobooth_version`. Other majors get the inert plugin (no hooks).
+
+### D14 — Identify plugin-initiated deletions by in-flight identifier
+upstream calls the deletion hook synchronously inside `delete_item`, so the plugin marks an identifier as
+"being deleted by the plugin" only for the duration of its own call. A pending deletion row is not enough:
+a guest deleting a photo while a retention operation is waiting must still produce a tombstone.
+
+### D15 — Retention re-verifies content, not just revision numbers
+The filter router overwrites the processed file before committing the new revision, so revision equality
+alone cannot prove the local file is archived. Retention re-hashes the file right before each deletion.

@@ -84,5 +84,22 @@ job is not the newest job, not active (state machine), and not touched in the la
 Normal mode also requires the grace period, measured only with a synchronized clock at archive time and now.
 Under disk pressure (`free < max(min GiB, % of size)`), eligible jobs are removed oldest-archived-first
 regardless of grace until enough space is free. Before deleting, the gallery is asked (`GET /media`) and a
-definite mismatch vetoes removal. Removal uses the app's delete mechanism, then deletes the item's cache
-files and (for retention only) recycle-bin copies of archived originals. Retention never creates tombstones.
+definite mismatch vetoes removal. Immediately before each item is deleted, the processed file on disk is
+re-hashed and must equal the archived hash of its current revision (catches an edit that overwrote the file
+but has not committed yet); otherwise the whole operation is aborted. Interrupted retention operations only
+resume while retention is enabled (not dry-run) and the job is not protected. Removal uses the app's delete
+mechanism, then deletes the item's cache files and (for retention only) recycle-bin copies of archived
+originals. Retention never creates tombstones.
+
+## Concurrency
+
+- Hook threads and the worker share one `Store` (SQLite connection guarded by an `RLock`, explicit
+  `BEGIN IMMEDIATE` transactions).
+- Snapshot creation, startup snapshot recovery and the worker's "snapshot missing" verdict are serialized by
+  one snapshot lock, so the worker never sees a recorded-but-not-yet-finalized snapshot as lost.
+- Deletions issued by the plugin are tracked in an in-memory set of identifiers while the app's delete call
+  runs; only hooks for those identifiers are treated as plugin-initiated. Every other deletion hook is a
+  user (kiosk) deletion.
+- Store updates on failed uploads only touch rows that are still `pending`, so a concurrent cancellation wins.
+- Uploads per cycle are bounded (25 files / 180 s) so deletion sync is never starved.
+- On stop, resources are only closed after the worker thread has exited.

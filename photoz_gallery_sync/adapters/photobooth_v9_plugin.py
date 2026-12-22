@@ -128,42 +128,47 @@ class PhotozGallerySyncV9(BasePlugin[PhotozGallerySyncConfig]):
             logger.exception("photoz-gallery-sync failed to stop cleanly")
 
     def _teardown(self) -> None:
-        if self._engine:
-            self._engine.stop()
-        if self._client:
-            self._client.close()
-        if self._store:
-            self._store.close()
-        self._engine = self._client = self._store = self._adapter = None
+        engine, client, store = self._engine, self._client, self._store
+        self._engine = self._client = self._store = self._adapter = None  # hooks become no-ops first
+        stopped = engine.stop() if engine else True
+        if not stopped:
+            return  # the daemon worker exits after its current request; closing now could corrupt its work
+        if client:
+            client.close()
+        if store:
+            store.close()
 
     # ------------------------------------------------------------------ media collection hooks
     @hookimpl
     def collection_files_added(self, files: list[Path], priority_modifier: int) -> None:
-        if self._engine:
-            self._engine.on_files_added(files)
+        engine = self._engine
+        if engine:
+            engine.on_files_added(files)
 
     @hookimpl
     def collection_files_updated(self, files: list[Path]) -> None:
-        if self._engine:
-            self._engine.on_files_updated(files)
+        engine = self._engine
+        if engine:
+            engine.on_files_updated(files)
 
     @hookimpl
     def collection_files_deleted(self, files: list[Path]) -> None:
-        if self._engine:
-            self._engine.on_files_deleted(files)
+        engine = self._engine
+        if engine:
+            engine.on_files_deleted(files)
 
     @hookimpl
     def get_share_links(self, filepath_local: Path, identifier: UUID, revision: int) -> list[str]:
-        if not self._engine:
-            return []
-        return self._engine.share_links(identifier)
+        engine = self._engine
+        return engine.share_links(identifier) if engine else []
 
     # ------------------------------------------------------------------ state machine
     @hookimpl
     def sm_after_transition(self, source, target, event, mediaitem_type, mediaitem=None) -> None:
         try:
-            if self._adapter:
-                self._adapter.on_state_transition(str(getattr(target, "id", target)), bool(getattr(target, "final", False)))
+            adapter = self._adapter
+            if adapter:
+                adapter.on_state_transition(str(getattr(target, "id", target)), bool(getattr(target, "final", False)))
         except Exception:
             logger.exception("photoz-gallery-sync state tracking failed")
 

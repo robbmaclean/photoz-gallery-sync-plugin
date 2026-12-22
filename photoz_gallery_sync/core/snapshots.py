@@ -71,7 +71,9 @@ class SnapshotDir:
                 linked = False
         if not linked:
             shutil.copyfile(source, partial)
-            _fsync_file(partial)
+        # content (also of a fresh hard-linked original) and directory entry must be durable before the store references it
+        _fsync_file(partial)
+        _fsync_dir(self.root)
         return PendingSnapshot(partial, final, sha256_file(partial), partial.stat().st_size)
 
     def commit(self, pending: PendingSnapshot) -> None:
@@ -101,6 +103,8 @@ class SnapshotDir:
             else:
                 partial.unlink(missing_ok=True)
                 removed += 1
+        if finished:
+            _fsync_dir(self.root)
         return finished, removed
 
     def unreferenced(self, referenced: set[str]) -> list[Path]:

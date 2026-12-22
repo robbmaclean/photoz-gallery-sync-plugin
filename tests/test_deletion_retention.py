@@ -240,8 +240,57 @@ def test_interrupted_retention_resumes(h):
     h.sync()
     assert old.identifier in h.adapter.items
     h.adapter.ready = True
-    h.start()
+    h.start(retention_enabled=True, retention_dry_run=False, retention_grace_hours=1000)  # only the interrupted op may remove it
     h.sync()
     assert old.identifier not in h.adapter.items
     assert h.store.get_deletion("retention-x")["local_status"] == "done"
     assert h.state.received_deletions == []
+
+
+def test_pending_retention_is_not_resumed_while_disabled_or_dry_run(h):
+    old = h.adapter.capture_image()
+    h.adapter.capture_image()
+    h.sync()
+    h.store.add_deletion(operation_id="retention-x", origin="retention", scope="job", target=old.job_identifier, remote_status="not_applicable")
+    h.start()  # retention disabled (default)
+    h.sync()
+    h.start(retention_enabled=True, retention_dry_run=True)
+    h.sync()
+    assert old.identifier in h.adapter.items
+    assert h.store.get_deletion("retention-x")["local_status"] == "pending"
+
+
+def test_retention_aborts_when_file_was_overwritten_but_not_committed(h):
+    old = h.adapter.capture_image()
+    h.adapter.capture_image()
+    h.sync()
+    old.processed.write_bytes(b"edit in progress")  # filter router writes before update_item commits
+    h.clock.advance(3600)
+    enable_retention(h)
+    h.sync()
+    assert old.identifier in h.adapter.items
+
+
+def test_user_deletion_during_pending_retention_still_creates_tombstone(h):
+    old = h.adapter.capture_image()
+    h.adapter.capture_image()
+    h.sync()
+    h.store.add_deletion(operation_id="retention-x", origin="retention", scope="job", target=old.job_identifier, remote_status="not_applicable")
+    h.adapter.app_delete(old.identifier)  # guest deletes it before retention resumed
+    h.sync()
+    assert [d["identifier"] for d in h.state.received_deletions] == [old.identifier]
+
+
+def test_failing_local_deletion_does_not_block_uploads(h):
+    item = h.adapter.capture_image()
+    h.sync()
+    h.state.delete_from_gallery("media", item.identifier)
+
+    def broken(identifier):
+        raise PermissionError("cache locked")
+
+    h.adapter.cache_files_for = broken
+    h.sync()
+    other = h.adapter.capture_image()
+    h.sync()
+    assert any(u["identifier"] == other.identifier for u in h.state.uploads)

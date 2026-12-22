@@ -297,3 +297,32 @@ def test_capture_time_stays_untrusted_after_reboot(h):
     meta = processed_uploads(h.state, item.identifier)[0]
     assert meta["capture_time_trusted"] is False
     assert meta["capture_time_source"] == "device_clock_unsynchronized"
+
+
+def test_worker_does_not_mark_snapshot_lost_while_hook_is_finalizing_it(h):
+    import threading
+    import time
+
+    item = h.adapter.capture_image()
+    snapshots_before = set((h.settings.state_dir / "snapshots").iterdir())
+    h.adapter.apply_filter(item.identifier, fire_hook=False)
+    finalize = threading.Event()
+    real_commit = h.engine.snapshots.commit
+
+    def slow_commit(pending):
+        finalize.wait(5)
+        real_commit(pending)
+
+    h.engine.snapshots.commit = slow_commit
+    hook = threading.Thread(target=h.engine.on_files_updated, args=([item.processed],))
+    hook.start()
+    while not any(p.name.endswith(".partial") for p in (h.settings.state_dir / "snapshots").iterdir()):
+        time.sleep(0.01)
+    time.sleep(0.05)  # hook now holds the snapshot lock with the row committed but the file not finalized
+    threading.Timer(0.2, finalize.set).start()
+    h.sync()
+    hook.join()
+    h.engine.snapshots.commit = real_commit
+    h.sync()
+    assert snapshots_before
+    assert all(f["status"] == "archived" for f in h.store.files_for(item.identifier))

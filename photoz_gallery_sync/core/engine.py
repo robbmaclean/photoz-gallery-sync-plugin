@@ -40,6 +40,8 @@ UNSUPPORTED_PAUSE_S = 60 * 60
 MAX_BACKOFF_S = 15 * 60
 MAX_NETWORK_PAUSE_S = 5 * 60
 DELETION_PAGES_PER_CYCLE = 10
+UPLOADS_PER_CYCLE = 25
+UPLOAD_BUDGET_S = 180.0
 
 
 def backoff_delay(attempts: int, base: float = 5.0, cap: float = MAX_BACKOFF_S) -> float:
@@ -70,6 +72,8 @@ class SyncEngine:
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
         self._snapshot_lock = threading.RLock()
+        self._plugin_deleting: set[str] = set()
+        self._plugin_deleting_lock = threading.Lock()
 
         self._backoff: dict[str, float] = {}
         self._attempts: dict[str, int] = {}
@@ -93,12 +97,18 @@ class SyncEngine:
         self._thread = threading.Thread(target=self._run, name="photoz-gallery-sync", daemon=True)
         self._thread.start()
 
-    def stop(self, timeout: float = 15.0) -> None:
+    def stop(self, timeout: float = 15.0) -> bool:
+        """Stop the worker. Returns False if it is still finishing a request (resources must stay open)."""
         self._stop.set()
         self._wake.set()
-        if self._thread:
-            self._thread.join(timeout)
+        thread = self._thread
+        if thread:
+            thread.join(timeout)
+            if thread.is_alive():
+                logger.warning("photoz-gallery-sync worker still finishing a request; it will exit afterwards")
+                return False
         self._thread = None
+        return True
 
     def wake(self) -> None:
         self._wake.set()
@@ -292,8 +302,9 @@ class SyncEngine:
             logger.warning(f"deleted file {path} is unknown to photoz-gallery-sync; nothing to propagate")
             return
         identifier, job = row["identifier"], row["job_identifier"]
-        if self.store.local_deletion_in_progress(identifier, job):
-            return  # this deletion was initiated by the plugin itself
+        with self._plugin_deleting_lock:
+            if identifier in self._plugin_deleting:
+                return  # emitted by the plugin's own application-aware deletion
         if row["media_type"] in COMPOSITE_MEDIA_TYPES:
             scope, target = "job", job
         else:
@@ -309,13 +320,14 @@ class SyncEngine:
 
     # ================================================================ reconciliation
     def _recover_startup(self) -> None:
-        finished, removed = self.snapshots.recover(self.store.referenced_snapshot_paths())
+        with self._snapshot_lock:  # hooks may be creating snapshots right now
+            finished, removed = self.snapshots.recover(self.store.referenced_snapshot_paths())
+            self.unreferenced_snapshots = len(self.snapshots.unreferenced(self.store.referenced_snapshot_paths()))
         if finished or removed:
             logger.info(f"snapshot recovery: finished {finished}, removed {removed} incomplete files")
         requeued = self.store.requeue_rejected()
         if requeued:
             logger.info(f"retrying {requeued} previously rejected uploads")
-        self.unreferenced_snapshots = len(self.snapshots.unreferenced(self.store.referenced_snapshot_paths()))
         if self.unreferenced_snapshots:
             logger.warning(f"{self.unreferenced_snapshots} unreferenced snapshot files kept for manual review")
         self._recovered = True
@@ -389,12 +401,17 @@ class SyncEngine:
         return None
 
     def _upload_pending(self) -> None:
-        while not self._stop.is_set() and self._network_allowed():
+        # bounded per cycle so deletion sync is not starved while captures keep arriving
+        deadline = self.clock.monotonic() + UPLOAD_BUDGET_S
+        for _ in range(UPLOADS_PER_CYCLE):
+            if self._stop.is_set() or not self._network_allowed() or self.clock.monotonic() > deadline:
+                return
             row = self._next_upload()
             if row is None:
                 return
             if self._upload_one(row):
                 return
+        self.wake()  # more work remains: continue right after the rest of this cycle
 
     def _upload_one(self, row: sqlite3.Row) -> bool:
         """Upload one queued file. Returns True if the cycle should stop (global failure)."""
@@ -407,11 +424,14 @@ class SyncEngine:
             return False
         snapshot = Path(row["snapshot_path"]) if row["snapshot_path"] else None
         if snapshot is None or not snapshot.is_file():
-            current = self.store.get_file(row["id"])
-            if current is None or current["status"] != "pending":
-                return False  # cancelled concurrently by a deletion
-            logger.error(f"snapshot missing for {row['identifier']} {row['file_role']} r{row['revision']}")
-            self.store.file_failed(row["id"], "snapshot file missing", status=LOST)
+            with self._snapshot_lock:  # a hook may be between recording the row and finalizing the file
+                current = self.store.get_file(row["id"])
+                if current is None or current["status"] != "pending":
+                    return False  # cancelled concurrently by a deletion
+                if snapshot is not None and snapshot.is_file():
+                    return False  # finalized meanwhile; picked up again by the upload loop
+                logger.error(f"snapshot missing for {row['identifier']} {row['file_role']} r{row['revision']}")
+                self.store.file_failed(row["id"], "snapshot file missing", status=LOST)
             return False
         if sha256_file(snapshot) != row["sha256"]:
             logger.error(f"snapshot corrupted for {row['identifier']} {row['file_role']} r{row['revision']}")
@@ -608,32 +628,63 @@ class SyncEngine:
             if self._stop.is_set():
                 return
             key = f"del-local:{op['operation_id']}"
-            if not self._in_backoff(key):
+            if self._in_backoff(key):
+                continue
+            if op["origin"] == ORIGIN_RETENTION and not self._retention_may_run(op["target_identifier"]):
+                continue  # resumes when retention is enabled again and the job is not protected
+            try:
                 self._process_local_deletion(op)
+            except Exception as exc:  # one broken operation must not block synchronization
+                logger.exception(f"local deletion {op['operation_id']} failed")
+                self.store.set_deletion_status(op["operation_id"], error=f"{type(exc).__name__}: {exc}")
+                self._schedule_retry(key, op["attempts"] + 1)
+
+    def _retention_may_run(self, job_identifier: str) -> bool:
+        return (
+            self.settings.retention_enabled
+            and not self.settings.retention_dry_run
+            and not self.adapter.is_processing_active()
+            and job_identifier not in self._protected_jobs()
+        )
 
     def _process_local_deletion(self, op: sqlite3.Row) -> None:
         scope, target, origin = op["scope"], op["target_identifier"], op["origin"]
         identifiers = set(self.store.identifiers_in_scope(scope, target))
         if scope == "job":
             identifiers |= {m.identifier for m in self.adapter.get_job_media(target)}
-        failure = None
-        for identifier in sorted(identifiers):
-            record = self.adapter.get_media(identifier)
-            if origin == ORIGIN_RETENTION and record is not None and not self._still_archived(record):
-                logger.warning(f"retention of {identifier} aborted: local item changed since it was archived")
+        records = {i: self.adapter.get_media(i) for i in sorted(identifiers)}
+        if origin == ORIGIN_RETENTION:
+            changed = [i for i, r in records.items() if r is not None and not self._still_archived(r)]
+            if changed:
+                logger.warning(f"retention of job {target} aborted: {changed} changed since archival")
                 self.store.set_deletion_status(op["operation_id"], local="aborted")
                 return
+        failure = None
+        for identifier, record in records.items():
             cache_files = self.adapter.cache_files_for(identifier)
             if record is not None:
+                if origin == ORIGIN_RETENTION and not self._still_archived(record):
+                    # an edit landed between the pre-check and now: keep everything that is left
+                    logger.warning(f"retention of job {target} aborted: {identifier} was just edited")
+                    self.store.set_deletion_status(op["operation_id"], local="aborted")
+                    return
+                with self._plugin_deleting_lock:
+                    self._plugin_deleting.add(identifier)
                 try:
                     self.adapter.delete_media(identifier)
                 except Exception as exc:
                     logger.warning(f"application deletion of {identifier} raised {type(exc).__name__}: {exc}")
+                finally:
+                    with self._plugin_deleting_lock:
+                        self._plugin_deleting.discard(identifier)
                 if self.adapter.get_media(identifier) is not None:
                     failure = f"could not delete {identifier}"
                     continue
             for cache_file in cache_files:
-                Path(cache_file).unlink(missing_ok=True)
+                try:
+                    Path(cache_file).unlink(missing_ok=True)
+                except OSError as exc:
+                    logger.warning(f"could not remove cache file {cache_file}: {exc}")
             if origin != ORIGIN_RETENTION:
                 self._cancel_scope("media", identifier)
             self.store.set_media_state(identifier, "deleted")
@@ -646,10 +697,18 @@ class SyncEngine:
                 self._sweep_recycle()
 
     def _still_archived(self, record: MediaRecord) -> bool:
+        """The current local content of ``record`` is exactly what the gallery acknowledged."""
         files = self.store.files_for(record.identifier)
-        processed_ok = any(f["file_role"] == "processed" and f["revision"] == record.revision and f["status"] == ARCHIVED for f in files)
-        original_ok = record.captured_original is None or any(f["file_role"] == "original" and f["status"] == ARCHIVED for f in files)
-        return processed_ok and original_ok
+        archived = {f["sha256"] for f in files if f["file_role"] == "processed" and f["revision"] == record.revision and f["status"] == ARCHIVED}
+        if not archived:
+            return False
+        if record.captured_original is not None and not any(f["file_role"] == "original" and f["status"] == ARCHIVED for f in files):
+            return False
+        try:
+            # catches an edit that already overwrote the file but has not committed its new revision yet
+            return sha256_file(record.processed) in archived
+        except OSError:
+            return False
 
     # ================================================================ retention
     def _protected_jobs(self) -> set[str]:

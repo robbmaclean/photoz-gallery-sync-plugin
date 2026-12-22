@@ -54,3 +54,7 @@ with the reason shown in the Admin Center dashboard.
    intermediate revisions created while the plugin was disabled are recorded as `not_observed` gaps.
 5. **Orphaned upstream cache rows.** The plugin deletes cache *files* of deleted media but does not modify
    photobooth-app's database, so orphaned `cacheditems` rows remain (as they do upstream).
+6. **Retention vs. a simultaneous edit.** Retention re-hashes each file immediately before calling
+   `delete_item`, but an edit that starts writing in the few milliseconds between the hash and the delete
+   cannot be excluded without an upstream lock. Retention skips running jobs, the newest job and anything
+   touched in the last 15 minutes, which makes this practically unreachable; it stays disabled by default.

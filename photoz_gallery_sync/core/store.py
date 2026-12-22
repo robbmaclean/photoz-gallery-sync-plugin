@@ -472,9 +472,6 @@ class Store:
     def tombstones_covering(self, identifier: str, job_identifier: str | None) -> list[sqlite3.Row]:
         return self._covering(identifier, job_identifier, TOMBSTONE_ORIGINS, False)
 
-    def local_deletion_in_progress(self, identifier: str, job_identifier: str | None) -> bool:
-        return bool(self._covering(identifier, job_identifier, None, True))
-
     def identifiers_in_scope(self, scope: str, target: str) -> list[str]:
         if scope == "job":
             return [r["identifier"] for r in self.media_in_job(target)]
