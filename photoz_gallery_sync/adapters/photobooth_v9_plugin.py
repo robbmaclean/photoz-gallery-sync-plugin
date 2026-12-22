@@ -1,0 +1,201 @@
+"""photobooth-app v9 plugin: pluggy hook implementations that delegate to the version-independent engine."""
+
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import Path
+from uuid import UUID
+
+from photobooth.models.genericstats import GenericStats, SubList, SubStats
+from photobooth.plugins import hookimpl
+from photobooth.plugins.base_plugin import BasePlugin
+
+from .. import __version__
+from ..core.api_client import GalleryClient
+from ..core.clock import Clock
+from ..core.engine import SyncEngine
+from ..core.settings import SyncSettings
+from ..core.store import Store
+from .adapter_factory import PhotoboothAdapterFactory, VersionSupport, classify_version, detect_photobooth_version
+from .photobooth_v9_adapter import PhotoboothV9Adapter
+from .photobooth_v9_config import CONFIG_FILE, PhotozGallerySyncConfig
+
+logger = logging.getLogger(__name__)
+
+STATE_DIR = Path("photoz-gallery-sync")  # relative to photobooth-app's working directory (~/photobooth-data)
+
+
+def _restrict_permissions(path: Path, mode: int) -> None:
+    if os.name == "posix" and path.exists():
+        try:
+            os.chmod(path, mode)
+        except OSError as exc:
+            logger.warning(f"could not restrict permissions of {path}: {exc}")
+
+
+class PhotozGallerySyncV9(BasePlugin[PhotozGallerySyncConfig]):
+    def __init__(self) -> None:
+        super().__init__()
+        self._config = PhotozGallerySyncConfig()
+        self._adapter: PhotoboothV9Adapter | None = None
+        self._store: Store | None = None
+        self._client: GalleryClient | None = None
+        self._engine: SyncEngine | None = None
+        self._status = "not started"
+
+    def __str__(self) -> str:
+        return "Photoz Gallery Sync"
+
+    # ------------------------------------------------------------------ lifecycle
+    @hookimpl
+    def start(self) -> None:
+        try:
+            self._start()
+        except Exception as exc:
+            self._status = f"failed to start: {type(exc).__name__}: {exc}"
+            logger.exception("photoz-gallery-sync failed to start; photo booth continues without synchronization")
+            self._teardown()
+
+    def _start(self) -> None:
+        cfg = self._config
+        _restrict_permissions(Path(CONFIG_FILE), 0o600)
+        if not cfg.connection.enabled:
+            self._status = "disabled"
+            logger.info("photoz-gallery-sync is disabled")
+            return
+
+        version = detect_photobooth_version()
+        support = classify_version(version)
+        if support is VersionSupport.UNSUPPORTED or (support is VersionSupport.UNVERIFIED and not cfg.advanced.allow_unverified_photobooth_version):
+            self._status = f"disabled: photobooth-app {version} is {support.value} for this plugin"
+            logger.error(f"photoz-gallery-sync {self._status}")
+            return
+
+        adapter = PhotoboothAdapterFactory.create(version)
+        assert isinstance(adapter, PhotoboothV9Adapter)
+        problems = adapter.compatibility_problems()
+        if problems:
+            self._status = "disabled: incompatible photobooth-app internals: " + "; ".join(problems)
+            logger.error(f"photoz-gallery-sync {self._status}")
+            return
+
+        state_dir = STATE_DIR.resolve()
+        settings = SyncSettings(
+            gallery_base_url=cfg.connection.gallery_base_url,
+            device_id=cfg.connection.device_id,
+            device_api_token=cfg.connection.device_api_token.get_secret_value(),
+            state_dir=state_dir,
+            sync_interval_s=float(cfg.connection.sync_interval_seconds),
+            retention_enabled=cfg.retention.enabled,
+            retention_dry_run=cfg.retention.dry_run,
+            retention_grace_hours=cfg.retention.grace_period_hours,
+            min_free_space_gib=cfg.retention.min_free_space_gib,
+            min_free_space_percent=cfg.retention.min_free_space_percent,
+        )
+        problems = settings.problems()
+        if problems:
+            self._status = "disabled: " + "; ".join(problems)
+            logger.error(f"photoz-gallery-sync {self._status}")
+            return
+
+        state_dir.mkdir(parents=True, exist_ok=True)
+        _restrict_permissions(state_dir, 0o700)
+        self._adapter = adapter
+        self._store = Store(state_dir / "state.sqlite")
+        self._client = GalleryClient(
+            settings.api_base_url,
+            settings.device_id,
+            settings.device_api_token,
+            photobooth_version=adapter.photobooth_version,
+            plugin_version=__version__,
+            timeout=(settings.connect_timeout_s, settings.read_timeout_s),
+        )
+        self._engine = SyncEngine(settings, adapter, self._store, self._client, Clock(), plugin_version=__version__)
+        self._engine.start()
+        self._status = f"running (photobooth-app {version}, {support.value})"
+        logger.info(f"photoz-gallery-sync {self._status}")
+
+    @hookimpl
+    def stop(self) -> None:
+        try:
+            self._teardown()
+        except Exception:
+            logger.exception("photoz-gallery-sync failed to stop cleanly")
+
+    def _teardown(self) -> None:
+        if self._engine:
+            self._engine.stop()
+        if self._client:
+            self._client.close()
+        if self._store:
+            self._store.close()
+        self._engine = self._client = self._store = self._adapter = None
+
+    # ------------------------------------------------------------------ media collection hooks
+    @hookimpl
+    def collection_files_added(self, files: list[Path], priority_modifier: int) -> None:
+        if self._engine:
+            self._engine.on_files_added(files)
+
+    @hookimpl
+    def collection_files_updated(self, files: list[Path]) -> None:
+        if self._engine:
+            self._engine.on_files_updated(files)
+
+    @hookimpl
+    def collection_files_deleted(self, files: list[Path]) -> None:
+        if self._engine:
+            self._engine.on_files_deleted(files)
+
+    @hookimpl
+    def get_share_links(self, filepath_local: Path, identifier: UUID, revision: int) -> list[str]:
+        if not self._engine:
+            return []
+        return self._engine.share_links(identifier)
+
+    # ------------------------------------------------------------------ state machine
+    @hookimpl
+    def sm_after_transition(self, source, target, event, mediaitem_type, mediaitem=None) -> None:
+        try:
+            if self._adapter:
+                self._adapter.on_state_transition(str(getattr(target, "id", target)), bool(getattr(target, "final", False)))
+        except Exception:
+            logger.exception("photoz-gallery-sync state tracking failed")
+
+    # ------------------------------------------------------------------ admin dashboard
+    @hookimpl
+    def get_stats(self) -> GenericStats | None:
+        if self._status == "disabled":
+            return None
+        out = GenericStats(id="hook-plugin-photoz-gallery-sync", name="Photoz Gallery Sync")
+        out.stats.append(SubStats("status", self._status))
+        if self._engine:
+            try:
+                s = self._engine.stats()
+                out.stats.append(
+                    SubList(
+                        name="Queue",
+                        val=[
+                            SubStats("pending uploads", s["pending_uploads"]),
+                            SubStats("archived files", s["archived_files"]),
+                            SubStats("conflicts", s["conflicts"]),
+                            SubStats("rejected", s["rejected"]),
+                            SubStats("lost snapshots", s["lost"]),
+                            SubStats("deletions to send", s["deletions_pending_remote"]),
+                            SubStats("deletions to apply", s["deletions_pending_local"]),
+                            SubStats("unregistered share tokens", s["tokens_unregistered"]),
+                            SubStats("revision gaps", s["revision_gaps"]),
+                        ],
+                    )
+                )
+                out.stats.append(SubStats("paused", s["paused"]))
+                out.stats.append(SubStats("last success", s["last_success_at"]))
+                out.stats.append(SubStats("last error", s["last_error"]))
+                out.stats.append(SubStats("retention", s["retention"]))
+                out.stats.append(SubStats("free space", s["free_gib"], decimals=1, unit="GiB"))
+                if s["storage_alert"]:
+                    out.stats.append(SubStats("storage alert", s["storage_alert"]))
+            except Exception as exc:
+                out.stats.append(SubStats("error", f"cannot gather stats: {exc}"))
+        return out

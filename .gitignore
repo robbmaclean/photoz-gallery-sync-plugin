@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# never commit device credentials, plugin state, or event media
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env*
+secrets/
+config/plugin_photoz_gallery_sync.json*
+photoz-gallery-sync/
+media/
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.mp4
+!docs/**/*.png

@@ -1,0 +1,24 @@
+[project]
+name = "photoz-gallery-sync-plugin"
+dynamic = ["version"]
+description = "photobooth-app plugin that archives media to the Photoz gallery over an authenticated HTTPS API"
+requires-python = ">=3.11"
+readme = "README.md"
+# Runtime dependencies are provided by photobooth-app itself (requests, pydantic, SQLAlchemy, pluggy).
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "requests>=2.31", "ruff>=0.6"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = ["photobooth: requires photobooth-app installed (adapter contract tests against the real v9 code)"]
+
+[tool.ruff]
+line-length = 150
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["B904"]
