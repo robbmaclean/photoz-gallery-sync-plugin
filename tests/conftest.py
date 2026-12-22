@@ -6,8 +6,6 @@ from pathlib import Path
 import pytest
 import requests
 
-pytest.register_assert_rewrite("tests.adapter_contract")
-
 from photoz_gallery_sync.core.api_client import GalleryClient
 from photoz_gallery_sync.core.engine import SyncEngine
 from photoz_gallery_sync.core.settings import SyncSettings

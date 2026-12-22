@@ -43,6 +43,7 @@ class PhotozGallerySyncV9(BasePlugin[PhotozGallerySyncConfig]):
         self._client: GalleryClient | None = None
         self._engine: SyncEngine | None = None
         self._status = "not started"
+        self._warnings: list[str] = []
 
     def __str__(self) -> str:
         return "Photoz Gallery Sync"
@@ -115,6 +116,9 @@ class PhotozGallerySyncV9(BasePlugin[PhotozGallerySyncConfig]):
         self._engine.start()
         self._status = f"running (photobooth-app {version}, {support.value})"
         logger.info(f"photoz-gallery-sync {self._status}")
+        self._warnings = adapter.configuration_warnings()
+        for warning in self._warnings:
+            logger.warning(f"photoz-gallery-sync: {warning}")
 
     @hookimpl
     def stop(self) -> None:
@@ -170,6 +174,8 @@ class PhotozGallerySyncV9(BasePlugin[PhotozGallerySyncConfig]):
             return None
         out = GenericStats(id="hook-plugin-photoz-gallery-sync", name="Photoz Gallery Sync")
         out.stats.append(SubStats("status", self._status))
+        for warning in self._warnings:
+            out.stats.append(SubStats("warning", warning))
         if self._engine:
             try:
                 s = self._engine.stats()

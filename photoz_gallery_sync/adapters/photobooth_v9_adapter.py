@@ -189,6 +189,17 @@ class PhotoboothV9Adapter(PhotoboothAdapter):
         with self._busy_lock:
             return self._busy and time.monotonic() - self._busy_since < STALE_ACTIVITY_S
 
+    def configuration_warnings(self) -> list[str]:
+        out = []
+        try:
+            from photobooth.appconfig import appconfig
+
+            if appconfig.share.check_link_connection:
+                out.append("Share > 'check link connection' is enabled: QR codes are hidden while the gallery is unreachable (disable it)")
+        except Exception as exc:
+            out.append(f"cannot inspect application settings: {exc}")
+        return out
+
     # ------------------------------------------------------------------ v9 state machine integration
     def on_state_transition(self, target_id: str, target_is_final: bool) -> None:
         with self._busy_lock:

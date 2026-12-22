@@ -134,6 +134,7 @@ def test_end_to_end_with_real_hooks(app):
     plugin = app.pm.get_plugin(PLUGIN_NAME)
     plugin.start()
     assert plugin._status.startswith("running"), plugin._status
+    assert any("check link connection" in w for w in plugin._warnings)  # upstream default hides offline QR codes
     state = app.gallery.state
     service = app.container.mediacollection_service
 

@@ -59,3 +59,7 @@ class PhotoboothAdapter(ABC):
     @abstractmethod
     def is_processing_active(self) -> bool:
         """True while a capture job is running (counting, capture, approval, processing, presenting)."""
+
+    def configuration_warnings(self) -> list[str]:
+        """Application settings that undermine plugin guarantees (reported, never changed automatically)."""
+        return []
