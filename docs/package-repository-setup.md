@@ -4,8 +4,8 @@ This sets up `https://packages.robbmaclean.com/python/` so the [Build and releas
 can publish wheels there. Do it once. Day-to-day releasing is described in the README
 ([Publishing a release](../README.md#publishing-a-release)).
 
-> **Status:** written from the implementation and tested only against a local directory and a local HTTP server.
-> The SSH publishing step has not yet run against DreamHost. Update this document after the first real publication.
+> **Status:** verified: the workflow has published to DreamHost over SSH using these steps. The short checklist
+> version is in the README ([One-time publishing setup](../README.md#one-time-publishing-setup)).
 
 ## What you configure vs. what the workflow generates
 

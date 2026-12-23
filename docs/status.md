@@ -35,11 +35,10 @@ Last updated: 2026-12-22 (unreleased; the first release from `main` will be `1.0
 
 - [ ] Create the GitHub repository `robbmaclean/photoz-gallery-sync-plugin`, push, and confirm CI passes
       (the amd64 and emulated arm64 jobs have not run on GitHub yet)
-- [ ] One-time package repository setup ([package-repository-setup.md](package-repository-setup.md)) and first
-      release from `main` (`1.0.0`); the SSH publishing step, the tagging step and the post-publish verification have
-      not run on GitHub/DreamHost yet
-- [ ] Gallery implements API v1 including the plugin additions (`PUT /media/{id}/share-token`,
-      `share_token_status`, `capture_time_source`, `token_created_at*`, `deletion` in 410 bodies)
+- [x] One-time package repository setup ([package-repository-setup.md](package-repository-setup.md)); publishing to
+      DreamHost over SSH from GitHub Actions works
+- [x] Gallery implements API v1 including the plugin additions; deployed to `https://staging.photoz.robbmaclean.com`
+      (booth credentials: gallery App settings → Photo booths → Add photo booth)
 - [ ] Run [raspberry-pi-testing.md](raspberry-pi-testing.md) on the real kiosk against a staging gallery
       (incl. install from the package repository and the Admin Center menu label)
 - [ ] Enable retention in dry-run on the kiosk, review logs, then enable for real

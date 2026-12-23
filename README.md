@@ -7,7 +7,7 @@ A [photobooth-app](https://photobooth-app.org/) plugin that archives every photo
 
 - **Supported photobooth-app:** any 9.x release (tested with 9.2.2). Other major versions are refused at install time.
 - **Raspberry Pi:** Raspberry Pi OS 64-bit (Debian 13 Trixie), Python 3.13, photobooth-app installed with pipx.
-- **Package repository:** `https://packages.robbmaclean.com/python/simple/` *(provisional, see [status](#project-status))*
+- **Package repository:** `https://packages.robbmaclean.com/python/simple/`
 
 ## Contents
 
@@ -16,6 +16,7 @@ A [photobooth-app](https://photobooth-app.org/) plugin that archives every photo
 - [Local development quick start](#local-development-quick-start)
 - [Publishing a release](#publishing-a-release)
   - [Testing a pre-release on the photo booth](#testing-a-pre-release-on-the-photo-booth-before-merging)
+  - [One-time publishing setup](#one-time-publishing-setup)
 - [Versioning](#versioning)
 - [Configuration](#configuration)
 - [Features](#features)
@@ -52,8 +53,8 @@ Everything below runs on the Raspberry Pi as the user that runs photobooth-app (
 - photobooth-app **9.x** installed with pipx and running as the systemd user service `photobooth-app`, working
   directory `~/photobooth-data`. Check: `pipx list --short` must show `photobooth-app 9.<something>`.
 - Internet access to `packages.robbmaclean.com` **only while installing or upgrading**.
-- A device ID and device API token issued by the Photoz gallery, and a gallery that implements
-  [API v1](docs/api-contract.md) including the parts marked *plugin addition*.
+- A Photoz gallery with GallerySync (API v1) and admin access to it, to create the booth's device ID and credential
+  ([configure](#configure-in-the-admin-center), step 1).
 
 ### Install
 
@@ -106,14 +107,20 @@ Nothing restarts or upgrades automatically.
 
 ### Configure in the Admin Center
 
-1. Open the photobooth-app Admin Center → configuration → plugins → **Photoz Gallery Sync**
-   (the exact menu label has not been checked on the Pi yet).
-2. Enter the device ID and device API token from the gallery, keep the gallery URL, turn **enabled** on, save.
-3. In photobooth-app's **Share** settings, turn **check link connection** off (otherwise photobooth-app hides
-   QR codes while the gallery is unreachable; the plugin's dashboard card warns while it is on).
-4. Check the **Photoz Gallery Sync** card on the Admin Center dashboard: status `running`, pending uploads drain.
-5. Validate with the [Raspberry Pi checklist](docs/raspberry-pi-testing.md), then
-   [switch from Rclone](docs/migration-from-rclone.md) deliberately.
+1. **Gallery** (`https://photoz.robbmaclean.com`, or `https://staging.photoz.robbmaclean.com` for testing): sign in as
+   admin → **App settings → Photo booths → Add photo booth**. Copy the **device id** and **credential** it shows;
+   the credential is shown **only once** (lost it? use **New credential** there).
+2. **Booth:** photobooth-app Admin Center → configuration → plugins → **Photoz Gallery Sync**
+   (exact menu label not yet checked on the Pi):
+   - **Gallery base URL** = the gallery address from step 1 (no `/api/v1`)
+   - **Device ID** = the device id
+   - **Device API token** = the credential
+   - **Enabled** on → save.
+3. photobooth-app **Share** settings: turn **check link connection** off (otherwise QR codes are hidden while offline).
+4. Admin Center dashboard → **Photoz Gallery Sync** card: status `running`, pending uploads go to 0.
+5. Take a test photo and scan its QR code.
+6. Before switching production: [Raspberry Pi checklist](docs/raspberry-pi-testing.md), then
+   [switch from Rclone](docs/migration-from-rclone.md).
 
 ### Things you need to know
 
@@ -231,9 +238,40 @@ Pre-releases are published to the package index only — never tagged and never 
 installed by the normal install or upgrade commands**: pip only picks a pre-release when you name its exact version.
 A run of the same branch can be repeated at any time; each produces a new version.
 
-> **Provisional:** publishing to packages.robbmaclean.com needs the one-time DreamHost and GitHub setup in
-> [docs/package-repository-setup.md](docs/package-repository-setup.md). Until it is configured, releases are tagged and
-> go to GitHub Releases only, with a warning. Neither the workflow nor the SSH publishing has run on GitHub yet.
+### One-time publishing setup
+
+Needed once so the workflow can upload to packages.robbmaclean.com. Without it, releases go to GitHub Releases only
+(with a warning). `USER` = the DreamHost user that owns the subdomain. Details:
+[docs/package-repository-setup.md](docs/package-repository-setup.md).
+
+**DreamHost panel**
+
+- [ ] *Users*: set `USER` to type **SSH** (FTP-only does not work).
+- [ ] *Websites*: subdomain `packages.robbmaclean.com` owned by `USER`, **HTTPS** (Let's Encrypt) on.
+
+**Your computer (macOS/Linux terminal)**
+
+- [ ] Create the key, install its public half on the host (asks for `USER`'s password once), record the host key:
+
+  ```bash
+  ssh-keygen -t ed25519 -N "" -f photoz-publish-key
+  ssh USER@packages.robbmaclean.com "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys" < photoz-publish-key.pub
+  ssh-keyscan -t ed25519 packages.robbmaclean.com > photoz-known-hosts
+  ```
+
+**GitHub** (*Settings → Environments → New environment* `package-repository`, no branch restriction)
+
+- [ ] Secret `PACKAGES_SSH_PRIVATE_KEY` = contents of `photoz-publish-key` (no `.pub`; macOS: `pbcopy < photoz-publish-key`)
+- [ ] Secret `PACKAGES_SSH_KNOWN_HOSTS` = contents of `photoz-known-hosts` (`pbcopy < photoz-known-hosts`)
+- [ ] Variable `PACKAGES_SSH_HOST` = `packages.robbmaclean.com`
+- [ ] Variable `PACKAGES_SSH_USER` = `USER`
+- [ ] Variable `PACKAGES_PYTHON_ROOT` = `/home/USER/packages.robbmaclean.com/python`
+- [ ] Variable `PACKAGES_BASE_URL` = `https://packages.robbmaclean.com/python`
+
+**Finish**
+
+- [ ] Delete the local files: `rm photoz-publish-key photoz-publish-key.pub photoz-known-hosts`
+- [ ] Re-run the workflow on `main` (*Actions → Build and release → Run workflow*).
 
 ## Versioning
 
@@ -352,9 +390,7 @@ More: [docs/installation-troubleshooting.md](docs/installation-troubleshooting.m
 ## Project status
 
 Implemented and covered by automated tests; not yet validated on the physical Raspberry Pi or against the real
-gallery. The GitHub repository, the DreamHost package repository and the release publishing have not been set up
-yet, so no release has been published and the install commands above cannot work until the first release
-([status](docs/status.md)).
+gallery. Publishing to the package repository works ([status](docs/status.md)).
 
 ## License
 
