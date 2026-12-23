@@ -8,8 +8,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
     RUFF_NO_CACHE=true
 
+# libatomic1: needed on arm64 by photobooth-app's dependency pynng (present on Raspberry Pi OS)
 RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 python3-venv pipx git ca-certificates openssh-client sqlite3 \
+ && apt-get install -y --no-install-recommends python3 python3-venv pipx git ca-certificates openssh-client sqlite3 libatomic1 \
  && rm -rf /var/lib/apt/lists/*
 
 # Tools and photobooth-app 9.2.2 (for integration tests) in a venv; Debian's system Python stays untouched (PEP 668).

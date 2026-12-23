@@ -147,7 +147,7 @@ jobs:
     # access can start manual runs; pull request runs never reach this job.
     environment:
       name: package-repository
-      url: ${{ vars.PACKAGES_BASE_URL }}/simple/photoz-gallery-sync-plugin/
+      url: ${{ vars.PACKAGES_BASE_URL && format('{0}/simple/photoz-gallery-sync-plugin/', vars.PACKAGES_BASE_URL) || '' }}
     concurrency:
       group: publish-python-package-repository
       cancel-in-progress: false
