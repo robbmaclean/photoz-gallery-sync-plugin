@@ -38,8 +38,9 @@ Raspberry Pi: photobooth-app 9.2.2 in its pipx venv (systemd user service, cwd ~
   pip can neither consult other indexes nor change photobooth-app (D18). Uninstall uses `--leave-deps` (D19).
 - photobooth-app discovers it through the `photobooth11` entry point; the entry module imports only
   version-independent code, so a changed photobooth-app cannot break discovery.
-- Releases: tag `vX.Y.Z` → GitHub Actions builds and tests once, attaches the wheel to the GitHub Release and
-  publishes the same file to the static index over SSH (`tools/publish_python_index.py`, D20).
+- Versions come from Git (GitVersion + Conventional Commits, D24); nothing is stored in the repository. Every push to
+  `main` builds and tests once, publishes that file to the static index over SSH (`tools/publish_python_index.py`,
+  D20), then tags the commit `vX.Y.Z` and attaches the wheel to the GitHub Release.
 
 ## Data flow
 

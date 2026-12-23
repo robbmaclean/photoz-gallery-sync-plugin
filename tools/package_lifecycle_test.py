@@ -102,18 +102,16 @@ def expect(condition: bool, message: str) -> None:
 
 
 def bumped_wheel(wheel: Path, out: Path) -> tuple[Path, str]:
-    """Build a second wheel with the next patch version from a temporary copy of the source tree."""
+    """Build a second wheel with the next patch version, the way CI does it (APP_VERSION; the source is not changed)."""
     version = pub.wheel_metadata(wheel)["version"]
-    major, minor, patch = (int(x) for x in version.split("."))
+    major, minor, patch = (int(x) for x in re.match(r"(\d+)\.(\d+)\.(\d+)", version).groups())
     new_version = f"{major}.{minor}.{patch + 1}"
     src = out / "src"
     shutil.copytree(REPO / "photoz_gallery_sync_plugin", src / "photoz_gallery_sync_plugin", ignore=shutil.ignore_patterns("__pycache__"))
-    for name in ("pyproject.toml", "README.md"):
+    for name in ("pyproject.toml", "README.md", "hatch_build.py"):
         shutil.copy(REPO / name, src / name)
-    init = src / "photoz_gallery_sync_plugin" / "__init__.py"
-    init.write_text(re.sub(r'__version__ = "[^"]+"', f'__version__ = "{new_version}"', init.read_text()))
     build = [sys.executable, "-m", "build", "--wheel", "--no-isolation", "--outdir", str(out / "dist")]
-    subprocess.run(build, cwd=src, check=True, capture_output=True)
+    subprocess.run(build, cwd=src, check=True, capture_output=True, env=dict(os.environ, APP_VERSION=f"{new_version} (lifecycle)"))
     return next((out / "dist").glob(f"*-{new_version}-*.whl")), new_version
 
 
@@ -159,7 +157,8 @@ def full_lifecycle(lc: Lifecycle, v1: str, v2: str, release_v2) -> None:
     expect(lc.upgrade().returncode == 0, "upgrade command succeeds")
     after = lc.freeze()
     expect(after[PROJECT] == v2 and {k: v for k, v in after.items() if k != PROJECT} == baseline, f"upgrade to {v2} changes only the plugin")
-    expect(lc.inspect()["plugin_version"] == v2, "upgraded version is discovered")
+    report = lc.inspect()
+    expect(report["plugin_version"] == v2 and report["display_version"] == f"{v2} (lifecycle)", "upgraded version is discovered with its build stamp")
 
     expect(lc.install_version(v1).returncode == 0, f"install-specific-version command (rollback to {v1}) succeeds")
     expect(lc.freeze()[PROJECT] == v1 and lc.inspect()["plugin_version"] == v1, f"rolled back to {v1}")
@@ -192,7 +191,7 @@ def full_lifecycle(lc: Lifecycle, v1: str, v2: str, release_v2) -> None:
     expect(state.is_file(), "plugin state is still preserved")
 
 
-def quick_check(lc: Lifecycle, version: str) -> None:
+def quick_check(lc: Lifecycle, version: str, display_version: str | None) -> None:
     lc.data_dir.mkdir(parents=True, exist_ok=True)
     lc.pipx("install", f"{PHOTOBOOTH}=={PHOTOBOOTH_VERIFIED}")
     baseline = lc.freeze()
@@ -201,6 +200,8 @@ def quick_check(lc: Lifecycle, version: str) -> None:
     expect(set(after) - set(baseline) == {PROJECT} and after[PROJECT] == version, "install only adds the plugin")
     report = lc.inspect(start=True)
     expect(report["registered"] and str(report["status"]).startswith("running"), "published package is discovered and starts")
+    if display_version:
+        expect(report["display_version"] == display_version, f"published package reports version {display_version!r}")
 
 
 def main() -> int:
@@ -208,13 +209,14 @@ def main() -> int:
     parser.add_argument("--wheel-dir", type=Path, help="directory with the built wheel (full lifecycle test)")
     parser.add_argument("--find-links", help="published project index URL (post-publish verification)")
     parser.add_argument("--version", help="version expected at --find-links")
+    parser.add_argument("--display-version", help="build version the installed plugin must report (APP_VERSION)")
     args = parser.parse_args()
 
     with tempfile.TemporaryDirectory(prefix="package-test-") as tmp:
         work = Path(tmp)
         simulate_raspberry_pi_os_pip_conf()
         if args.find_links:
-            quick_check(Lifecycle(work, args.find_links), args.version)
+            quick_check(Lifecycle(work, args.find_links), args.version, args.display_version)
         else:
             wheels = sorted((args.wheel_dir or REPO / "dist").glob("*.whl"))
             if len(wheels) != 1:
@@ -223,9 +225,9 @@ def main() -> int:
             wheel2, v2 = bumped_wheel(wheels[0], work / "next")
             site = work / "site"
             remote = pub.LocalRemote(str(site / "python"))
-            pub.publish(remote, wheels[0])
+            pub.publish(remote, wheels[0], require_final=False)
             find_links = f"{serve(site)}/python/simple/{PROJECT}/"
-            full_lifecycle(Lifecycle(work, find_links), v1, v2, lambda: pub.publish(remote, wheel2))
+            full_lifecycle(Lifecycle(work, find_links), v1, v2, lambda: pub.publish(remote, wheel2, require_final=False))
     print("package lifecycle test passed", flush=True)
     return 0
 

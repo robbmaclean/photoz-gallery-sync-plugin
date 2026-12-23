@@ -55,9 +55,16 @@ and `docs/status.md` before making changes. Requirements: `docs/original-develop
   `pipx uninject --leave-deps …`. These commands must never upgrade/downgrade photobooth-app or change its
   dependencies; compatibility is validated by pip before anything changes. Never add unattended upgrades or
   automatic restarts.
-- Stable releases: tag `vX.Y.Z` = `__version__` → GitHub Actions builds/tests once and distributes that exact
-  wheel via GitHub Releases and `https://packages.robbmaclean.com/python/simple/` (general-purpose package domain;
-  Python lives under `/python/` only). Published versions are immutable and never deleted.
+- **Versioning:** no version number is ever committed (not in `pyproject.toml`, code, docs or badges). GitVersion 7
+  (`GitVersion.yml`) computes SemVer in CI from `vX.Y.Z` tags + Conventional Commits; CI passes `APP_VERSION` to the
+  build and `hatch_build.py` stamps it into the wheel only. Every push to `main` is a release: test → build → publish
+  to `https://packages.robbmaclean.com/python/simple/` (general-purpose package domain; Python under `/python/` only)
+  → tag `vX.Y.Z` (automatically, never by hand) → GitHub Release. Published versions are immutable and never deleted.
+  Other branches build pre-releases `X.Y.Z-branch.N` that are never published or tagged.
+- **Commit messages use Conventional Commits** and choose the type deliberately — it sets the next version:
+  `feat:` → MINOR; `fix:`/`perf:`/`chore:`/`docs:`/`refactor:`/`test:`/`ci:`/`build:` → PATCH; `type!:` or a
+  `BREAKING CHANGE:` footer → MAJOR, only for genuinely breaking changes (e.g. dropping a photobooth-app major,
+  an incompatible state schema with a raised `MIN_READER_VERSION`, incompatible config).
 - Workflows: pin third-party actions to commit SHAs, least-privilege permissions, credentials only in the
   `package-repository` environment, never exposed to pull requests.
 

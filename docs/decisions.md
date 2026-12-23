@@ -96,7 +96,7 @@ pipx 1.7 `uninject` also removes the injected package's dependencies, which here
 The documented uninstall therefore always uses `--leave-deps`. Recovery: `pipx install --force photobooth-app==<previous version>`
 (verified to keep injected packages).
 
-### D20 — Static index published over SSH with a manifest
+### D20 — Static index published over SSH with a manifest (trigger updated by D24)
 The DreamHost repository is static files under `<site>/python/`: per-project `releases/<project>/` (immutable wheels +
 `manifest.json`) and PEP 503 `simple/` pages with `#sha256=` and `data-requires-python`. The publisher takes a
 directory lock, uploads to a temporary name, verifies the hash on the server, links it into place without overwrite
@@ -127,3 +127,16 @@ gained `revision` only in 9.2.1 and the plugin does not need it), and `hookimpl_
 signatures against the running photobooth-app before registration, registering the inert plugin on a mismatch,
 because pluggy would otherwise raise during registration and stop photobooth-app. The adapter's
 `compatibility_problems()` still checks database models and services at start.
+
+### D24 — Version from Git (GitVersion + Conventional Commits), every main build is a release
+Matches the Photoz gallery repository. GitVersion 7 (`GitVersion.yml`, GitHubFlow, `main` in ContinuousDeployment)
+calculates SemVer from the last `vX.Y.Z` tag and Conventional Commits since then. No version is stored in the repo:
+hatchling reads the version from `hatch_build.py`, which derives it from the CI variable `APP_VERSION`
+("<semVer> (<shortSha>)"), validated strictly. SemVer pre-releases are not valid PEP 440, so `X.Y.Z-label.N` becomes
+`X.Y.Z.devN+label` (sorts before the release; local label keeps branches apart). The display version is written to
+`_build_info.py` inside the wheel only. Replaced the tag-triggered release (`release.yml`, `tools/check_release_tag.py`):
+every push to `main` is released, publishing happens **before** tagging, and the tag is created via the API only after
+publishing succeeded. Untagged main commits get the same version as the failed release, so a half-finished release can
+never be followed by a different file under the same version: the publisher refuses to overwrite it. Only final
+`X.Y.Z` versions are published; branch builds are artifacts only. The first version is `1.0.0` (`next-version`).
+The `package-repository` environment is restricted to `main` instead of `v*` tags.

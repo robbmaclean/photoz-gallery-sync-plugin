@@ -123,3 +123,11 @@ def test_rejects_non_pure_python_wheels(tmp_path, repo):
     shutil.copy(make_wheel(tmp_path, "1.0.0"), bad)
     with pytest.raises(pub.PublishError, match="pure-Python"):
         pub.publish(remote, bad)
+
+
+def test_only_final_versions_are_published_by_default(tmp_path, repo):
+    remote, root = repo
+    for version in ("1.1.0.dev3+feature.x", "0.0.0+local"):
+        with pytest.raises(pub.PublishError, match="only final"):
+            pub.publish(remote, make_wheel(tmp_path, version))
+    assert not (root / "releases").exists()

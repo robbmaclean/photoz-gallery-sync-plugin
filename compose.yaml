@@ -31,8 +31,11 @@ services:
   format:          # applies lint fixes and formatting to the source tree
     <<: *dev
     command: sh -c "ruff check --fix . && ruff format ."
-  build:           # wheel + metadata check -> ./dist on the host
+  build:           # wheel + metadata check -> ./dist on the host; version from APP_VERSION (CI), else 0.0.0+local
     <<: *dev
+    environment:
+      APP_VERSION: ${APP_VERSION:-}
+      PYTEST_ADDOPTS: "-p no:cacheprovider"
     command: sh -c "rm -rf dist && python -m build --wheel --no-isolation --outdir dist && twine check --strict dist/*"
   package-test:    # installs the built wheel from ./dist into a real pipx photobooth-app environment
     <<: *dev

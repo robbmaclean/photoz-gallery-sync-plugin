@@ -1,0 +1,18 @@
+# GitVersion 7 configuration: SemVer from Git history, no version numbers stored in code.
+#   main            -> X.Y.Z            (each release is tagged vX.Y.Z)
+#   other branches  -> X.Y.Z-branch.N   (pre-release, for manual test builds)
+# Bumps since the last tag are driven by Conventional Commits messages:
+#   feat: ...                          -> MINOR
+#   feat!: / fix!: / BREAKING CHANGE:  -> MAJOR
+#   anything else (fix:, chore:, ...)  -> PATCH (default)
+# GitVersion's own "+semver: minor" / "+semver: major" keywords also work.
+workflow: GitHubFlow/v1
+calculation:
+  next-version: 1.0.0
+  major-version-bump-message: '^[a-z]+(\([^)]*\))?!:|BREAKING[ -]CHANGE:|[+=]semver:\s?(breaking|major)'
+  minor-version-bump-message: '^feat(\([^)]*\))?:|[+=]semver:\s?(feature|minor)'
+  patch-version-bump-message: '^(fix|perf)(\([^)]*\))?:|[+=]semver:\s?(fix|patch)'
+  branches:
+    main:
+      # Every commit on main is a releasable X.Y.Z (no "-N" pre-release counter).
+      mode: ContinuousDeployment

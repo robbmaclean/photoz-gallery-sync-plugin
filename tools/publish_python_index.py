@@ -163,8 +163,10 @@ class SshRemote(Remote):
 
 
 # ------------------------------------------------------------------ publishing
-def publish(remote: Remote, wheel: Path, *, now: str | None = None, release_url: str | None = None) -> str:
+def publish(remote: Remote, wheel: Path, *, now: str | None = None, release_url: str | None = None, require_final: bool = True) -> str:
     meta = wheel_metadata(wheel)
+    if require_final and not re.fullmatch(r"\d+\.\d+\.\d+", meta["version"]):
+        raise PublishError(f"{wheel.name}: only final X.Y.Z releases (builds of main) are published, not {meta['version']}")
     project = normalize(meta["name"])
     digest = sha256_of(wheel)
     lock = ".publish.lock"

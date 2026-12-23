@@ -54,6 +54,7 @@ def main() -> int:
     report = {
         "photobooth_version": importlib.metadata.version("photobooth-app"),
         "plugin_version": importlib.metadata.version("photoz-gallery-sync-plugin"),
+        "display_version": importlib.import_module("photoz_gallery_sync_plugin").__version__,
         "registered": plugin is not None,
         "class": type(plugin).__name__ if plugin else None,
         "copies": sum(1 for p in pm.get_plugins() if type(p).__module__.startswith("photoz_gallery_sync_plugin")),

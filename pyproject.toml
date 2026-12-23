@@ -27,15 +27,20 @@ Issues = "https://github.com/robbmaclean/photoz-gallery-sync-plugin/issues"
 [project.entry-points.photobooth11]
 photoz_gallery_sync_plugin = "photoz_gallery_sync_plugin.photoz_gallery_sync_plugin"
 
+# No version is stored in the repository: hatch_build.py derives it from APP_VERSION (set by CI from GitVersion).
 [tool.hatch.version]
-path = "photoz_gallery_sync_plugin/__init__.py"
+source = "code"
+path = "hatch_build.py"
+
+[tool.hatch.build.targets.wheel.hooks.custom]
+path = "hatch_build.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["photoz_gallery_sync_plugin"]
 dev-mode-dirs = ["."]  # editable installs (Docker dev image) use a plain .pth file
 
 [tool.hatch.build.targets.sdist]
-include = ["photoz_gallery_sync_plugin", "README.md", "pyproject.toml"]
+include = ["photoz_gallery_sync_plugin", "README.md", "pyproject.toml", "hatch_build.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

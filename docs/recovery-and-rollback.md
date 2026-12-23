@@ -35,7 +35,7 @@ cp state.sqlite.schema<N>.bak state.sqlite
 systemctl --user start photobooth-app
 ```
 
-Release notes state when a release changes the state format incompatibly.
+Such releases are marked as breaking (`!` / `BREAKING CHANGE`), so they bump the MAJOR version and the release notes say so.
 
 ## Recovering from common situations
 

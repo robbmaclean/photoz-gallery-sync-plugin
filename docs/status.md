@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-22 (plugin version 0.1.0, unreleased).
+Last updated: 2026-12-22 (unreleased; the first release from `main` will be `1.0.0`).
 
 ## Done
 
@@ -24,6 +24,8 @@ Last updated: 2026-12-22 (plugin version 0.1.0, unreleased).
 - [x] Addendum 1: wheel packaging with `photobooth11` entry point, exact photobooth-app pin, duplicate
       registration guard, Docker dev environment, pipx lifecycle test, static index publisher,
       CI and release workflows, README/docs restructure
+- [x] Automatic versioning: GitVersion 7 + Conventional Commits, version injected at build time, every `main`
+      build released and tagged `vX.Y.Z`; scenarios checked with GitVersion 7.0.2 in a scratch repository
 - [x] Automated tests: acceptance criteria with fakes, real photobooth-app 9.2.2 integration, publisher,
       and real pipx package lifecycle (all passing in Docker on Windows x86-64)
 
@@ -32,7 +34,8 @@ Last updated: 2026-12-22 (plugin version 0.1.0, unreleased).
 - [ ] Create the GitHub repository `robbmaclean/photoz-gallery-sync-plugin`, push, and confirm CI passes
       (the amd64 and emulated arm64 jobs have not run on GitHub yet)
 - [ ] One-time package repository setup ([package-repository-setup.md](package-repository-setup.md)) and first
-      release `v0.1.0`; the SSH publishing step and the post-publish verification have not run against DreamHost
+      release from `main` (`1.0.0`); the SSH publishing step, the tagging step and the post-publish verification have
+      not run on GitHub/DreamHost yet
 - [ ] Gallery implements API v1 including the plugin additions (`PUT /media/{id}/share-token`,
       `share_token_status`, `capture_time_source`, `token_created_at*`, `deletion` in 410 bodies)
 - [ ] Run [raspberry-pi-testing.md](raspberry-pi-testing.md) on the real kiosk against a staging gallery

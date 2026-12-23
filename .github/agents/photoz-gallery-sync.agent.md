@@ -58,4 +58,8 @@ photobooth-app's existing environment.
   as tested; mark provisional steps.
 - Update `docs/status.md`, `docs/decisions.md`, `docs/compatibility.md`, the API contract and these agent
   instructions whenever behavior, decisions or rules change, so future sessions can resume without history.
-- Commit in small logical steps with descriptive messages.
+- Commit in small logical steps using Conventional Commits; the type decides the next release version (`feat:` minor,
+  `fix:`/`chore:`/`docs:`/… patch, `!`/`BREAKING CHANGE:` major — only when genuinely breaking). Every push to `main`
+  is released automatically.
+- Never commit a version number anywhere; versions come from Git via GitVersion in CI (`GitVersion.yml`,
+  `hatch_build.py`). Never create or move `vX.Y.Z` tags by hand.

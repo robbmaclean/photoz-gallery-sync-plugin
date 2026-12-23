@@ -13,7 +13,7 @@ The policy lives in one place in code (`VERIFIED_VERSIONS` / `SUPPORTED_MAJORS` 
 is mirrored by the wheel dependency in `pyproject.toml`; a unit test fails if they disagree. To verify a new version
 follow [development.md](development.md#changing-supported-photobooth-app-versions).
 
-Independent version concepts: plugin version (SemVer, `__version__`), supported photobooth-app major (9), verified
+Independent version concepts: plugin version (SemVer from Git tags + Conventional Commits, never stored in the repository), supported photobooth-app major (9), verified
 photobooth-app versions (9.2.2), gallery integration API (v1), and photobooth-app's plugin entry point group name
 (`photobooth11` — a name, not a version).
 

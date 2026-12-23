@@ -226,6 +226,7 @@ class PhotozGallerySyncV9(BasePlugin[PhotozGallerySyncConfig]):
             return None
         out = GenericStats(id="hook-plugin-photoz-gallery-sync", name="Photoz Gallery Sync")
         out.stats.append(SubStats("status", self._status))
+        out.stats.append(SubStats("plugin version", __version__))
         for warning in self._warnings:
             out.stats.append(SubStats("warning", warning))
         if self._engine:

@@ -1,7 +1,6 @@
 # photoz-gallery-sync-plugin
 
-[![CI](https://github.com/robbmaclean/photoz-gallery-sync-plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/robbmaclean/photoz-gallery-sync-plugin/actions/workflows/ci.yml)
-[![Release](https://github.com/robbmaclean/photoz-gallery-sync-plugin/actions/workflows/release.yml/badge.svg)](https://github.com/robbmaclean/photoz-gallery-sync-plugin/actions/workflows/release.yml)
+[![Build and release](https://github.com/robbmaclean/photoz-gallery-sync-plugin/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/robbmaclean/photoz-gallery-sync-plugin/actions/workflows/ci.yml)
 
 A [photobooth-app](https://photobooth-app.org/) plugin that archives every photo booth picture to the
 [Photoz gallery](https://photoz.robbmaclean.com) and puts offline-capable share QR codes on the kiosk.
@@ -16,6 +15,7 @@ A [photobooth-app](https://photobooth-app.org/) plugin that archives every photo
 - [Raspberry Pi installation and usage](#raspberry-pi-installation-and-usage)
 - [Local development quick start](#local-development-quick-start)
 - [Publishing a release](#publishing-a-release)
+- [Versioning](#versioning)
 - [Configuration](#configuration)
 - [Features](#features)
 - [Supported versions and compatibility policy](#supported-versions-and-compatibility-policy)
@@ -73,11 +73,13 @@ systemctl --user restart photobooth-app
 ### Install a specific version / roll back
 
 ```bash
-pipx inject --force photobooth-app "photoz-gallery-sync-plugin==0.1.0" --pip-args="--isolated --no-index --find-links=https://packages.robbmaclean.com/python/simple/photoz-gallery-sync-plugin/"
+pipx inject --force photobooth-app "photoz-gallery-sync-plugin==1.0.0" --pip-args="--isolated --no-index --find-links=https://packages.robbmaclean.com/python/simple/photoz-gallery-sync-plugin/"
 systemctl --user restart photobooth-app
 ```
 
-All published versions stay available. Before rolling back, read [recovery and rollback](docs/recovery-and-rollback.md)
+Replace `1.0.0` with the version you want; all published versions are listed on the
+[project index](https://packages.robbmaclean.com/python/simple/photoz-gallery-sync-plugin/) and the GitHub Releases page,
+and stay available. Before rolling back, read [recovery and rollback](docs/recovery-and-rollback.md)
 (a release with a newer state format may need a newer plugin; the plugin then shows that on its dashboard card).
 
 ### Uninstall
@@ -163,49 +165,75 @@ docker compose run --rm package-test      # install the built wheel with pipx: i
 docker compose run --rm shell             # interactive shell in the dev environment
 ```
 
-The wheel is written to `dist/photoz_gallery_sync_plugin-<version>-py3-none-any.whl` on your computer.
+The wheel is written to `dist/photoz_gallery_sync_plugin-0.0.0+local-py3-none-any.whl` on your computer (real versions
+are assigned by CI, see [Versioning](#versioning)).
 To update pinned dependencies, edit `requirements/dev.in`, run `docker compose run --rm lock`, then
 `docker compose build`. A VS Code dev container definition (`.devcontainer/`) reuses the same image.
 Details: [docs/development.md](docs/development.md).
 
 ## Publishing a release
 
-Versions follow [Semantic Versioning](https://semver.org/) and live in one place:
-`__version__` in [photoz_gallery_sync_plugin/__init__.py](photoz_gallery_sync_plugin/__init__.py).
-A release is published **only** when a tag `vMAJOR.MINOR.PATCH` matching that version is pushed.
+**Every push to `main` is a release.** There is no manual version bump and no manual tag:
 
 ```bash
-# 1. bump the version, update docs/status.md (and README if commands or supported versions changed)
-git commit -am "Release 0.2.0"
-git push origin main                      # wait for the CI workflow to pass
-# 2. tag and push: this starts the Release workflow
-git tag v0.2.0
-git push origin v0.2.0
+git switch -c my-change                   # work on a branch
+git commit -m "feat: show upload progress on the dashboard card"   # Conventional Commits, see Versioning
+git push -u origin my-change              # open a pull request; CI tests and builds it
+# merge the pull request (or: git switch main && git merge my-change && git push origin main)
 ```
 
-(GitHub UI alternative, not yet tested: *Releases → Draft a new release → Choose a tag → type `v0.2.0` → target `main` →
-Publish*. The workflow then attaches the wheel to that release.)
+The [Build and release workflow](.github/workflows/ci.yml) then, for that commit on `main`:
 
-The [Release workflow](.github/workflows/release.yml) validates the tag, runs all checks, builds the wheel, runs the
-pipx lifecycle test on that exact wheel, then:
+1. calculates the version with GitVersion (e.g. `1.3.0`), runs lint, unit, integration and pipx lifecycle tests and
+   builds the wheel once,
+2. uploads that exact wheel to `https://packages.robbmaclean.com/python/releases/photoz-gallery-sync-plugin/`, updates
+   `https://packages.robbmaclean.com/python/simple/photoz-gallery-sync-plugin/`, downloads it back, compares the hash,
+   installs it with pipx and checks it reports the expected version,
+3. tags the commit `v1.3.0` and creates the [GitHub Release](https://github.com/robbmaclean/photoz-gallery-sync-plugin/releases)
+   `v1.3.0` with the wheel and `SHA256SUMS` (plus a build provenance attestation when the repository is public).
 
-1. attaches the wheel and `SHA256SUMS` to the [GitHub Release](https://github.com/robbmaclean/photoz-gallery-sync-plugin/releases)
-   (plus a build provenance attestation when the repository is public),
-2. uploads the same wheel to `https://packages.robbmaclean.com/python/releases/photoz-gallery-sync-plugin/` and
-   updates `https://packages.robbmaclean.com/python/simple/photoz-gallery-sync-plugin/`,
-3. downloads it back, compares the hash and installs it with pipx.
+Pull requests are tested and built but never released. To build a test version of any branch, run the workflow
+manually (*Actions → Build and release → Run workflow → branch*); it produces a pre-release wheel such as
+`1.3.1.dev2+my.change` as a workflow artifact, which is never published or tagged.
 
-Verify: the workflow run is green; the release page lists the wheel; the
-[project index](https://packages.robbmaclean.com/python/simple/photoz-gallery-sync-plugin/) lists the new version.
+Verify: the workflow run is green and its summary shows *Released and tagged `v1.3.0`*; the release page lists the
+wheel; the [project index](https://packages.robbmaclean.com/python/simple/photoz-gallery-sync-plugin/) lists the version.
 Optionally `gh attestation verify <wheel> --repo robbmaclean/photoz-gallery-sync-plugin`.
 
 Published versions are never overwritten or deleted, so every earlier version stays installable for rollback.
 **Publishing does not upgrade any photo booth**; run the upgrade command on each booth when convenient.
 
 > **Provisional:** publishing to packages.robbmaclean.com needs the one-time DreamHost and GitHub setup in
-> [docs/package-repository-setup.md](docs/package-repository-setup.md). Until it is configured the workflow
-> publishes to GitHub Releases only and warns. The SSH publishing step has not yet run against DreamHost.
+> [docs/package-repository-setup.md](docs/package-repository-setup.md). Until it is configured, releases are tagged and
+> go to GitHub Releases only, with a warning. Neither the workflow nor the SSH publishing has run on GitHub yet.
 
+## Versioning
+
+- **No version number is ever committed.** The version is calculated in GitHub Actions by
+  [GitVersion 7](https://gitversion.net/) ([GitVersion.yml](GitVersion.yml)) from the latest `vX.Y.Z` tag and the
+  [Conventional Commits](https://www.conventionalcommits.org/) messages since then. `main` builds get `X.Y.Z`, other
+  branches `X.Y.Z-branch.N`. The first release is `1.0.0`.
+- **Commit messages decide the next version**, so choose the type deliberately:
+
+  | Commit message | Next version |
+  |---|---|
+  | `feat: …` (user-visible feature) | MINOR (1.2.3 → 1.3.0) |
+  | `fix:`, `perf:`, `chore:`, `docs:`, `refactor:`, `test:`, `ci:`, `build:` … | PATCH (1.2.3 → 1.2.4) |
+  | `feat!: …`, `fix!: …` (any type with `!`) or a `BREAKING CHANGE:` footer | MAJOR (1.2.3 → 2.0.0) — only for genuinely breaking changes, e.g. dropping a photobooth-app major version or an incompatible state change |
+
+  All commits since the last release count; the highest bump wins. `+semver: minor` / `+semver: major` in a message
+  also work. `main` always moves at least one PATCH.
+- **Where it appears:** the wheel version (`1.3.0`, pre-releases as PEP 440 `1.3.1.dev2+branch`), the wheel file name,
+  the package index, the GitHub Release, the plugin's Admin Center dashboard card (*plugin version* `1.3.0 (a1b2c3d)`),
+  and the `plugin_version` sent to the gallery. CI passes it to the build as `APP_VERSION`; `hatch_build.py` writes it
+  only into the built wheel.
+- **Tags** `vX.Y.Z` are created automatically after a successful release from `main`; they are the base for the next
+  calculation. Do not create or move them by hand.
+- Local builds (`docker compose run --rm build`) without `APP_VERSION` produce `0.0.0+local` (display `local`);
+  source/editable installs report `dev`. To try a specific version locally: `APP_VERSION="1.2.3 (test)" docker compose run --rm build`
+  (PowerShell: `$env:APP_VERSION="1.2.3 (test)"; docker compose run --rm build`).
+- Check what CI would calculate for the current checkout:
+  `docker run --rm -e DO_NOT_TRACK=1 -v "${PWD}:/repo" gittools/gitversion:7.0.2 /repo --output json --show-variable SemVer`
 ## Configuration
 
 | Setting | Default | Notes |
@@ -234,7 +262,7 @@ Published versions are never overwritten or deleted, so every earlier version st
 
 | Concept | Current value | Where it is defined |
 |---|---|---|
-| Plugin version | 0.1.0 (SemVer) | `photoz_gallery_sync_plugin/__init__.py` |
+| Plugin version | SemVer from Git, see [Versioning](#versioning) | GitVersion in CI (never in the repository) |
 | Allowed photobooth-app versions | any 9.x | wheel dependency `photobooth-app>=9,<10`, kept in sync with `SUPPORTED_MAJORS` by a test |
 | Tested photobooth-app versions | 9.2.2 | `VERIFIED_VERSIONS` (other 9.x: warning, retention off by default) |
 | Gallery integration API | v1 | [docs/api-contract.md](docs/api-contract.md) |

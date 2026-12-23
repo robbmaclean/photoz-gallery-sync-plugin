@@ -1,6 +1,6 @@
 # Package repository setup (one time): DreamHost + GitHub Actions
 
-This sets up `https://packages.robbmaclean.com/python/` so the [Release workflow](../.github/workflows/release.yml)
+This sets up `https://packages.robbmaclean.com/python/` so the [Build and release workflow](../.github/workflows/ci.yml)
 can publish wheels there. Do it once. Day-to-day releasing is described in the README
 ([Publishing a release](../README.md#publishing-a-release)).
 
@@ -74,8 +74,8 @@ DreamHost may move shared hosting to a new machine; then repeat this step.
 
 Repository `robbmaclean/photoz-gallery-sync-plugin` → *Settings → Environments → New environment* `package-repository`:
 
-- **Deployment branches and tags:** *Selected branches and tags* → add tag rule `v*`. Only release tags can use the
-  credentials; pull requests and branch workflows never see them.
+- **Deployment branches and tags:** *Selected branches and tags* → add branch rule `main`. Only release runs from
+  `main` can use the credentials; pull requests and other branches never see them.
 - Optional: *Required reviewers* = yourself, to approve each publication.
 - **Environment secrets**
 
@@ -97,14 +97,15 @@ Repository `robbmaclean/photoz-gallery-sync-plugin` → *Settings → Environmen
 Then delete the local private key file (keep it only in GitHub). Never commit keys or known_hosts files with
 credentials to the repository.
 
-Also check *Settings → Actions → General → Workflow permissions* is "Read repository contents" (the workflows request
-the extra permissions they need per job).
+Also check *Settings → Actions → General → Workflow permissions* is "Read repository contents" (the workflow requests
+the extra permissions it needs per job; only the `release` job can write, to create the tag and the GitHub Release).
+If `main` has branch or tag protection rules, allow GitHub Actions to create `v*` tags.
 
 ## 5. First publication
 
-1. Make sure CI is green on `main`.
-2. Follow the README release steps (`git tag v0.1.0 && git push origin v0.1.0` for the current version).
-3. Watch *Actions → Release*. The `publish` job uploads the wheel, verifies its hash on the server, updates the
+1. Push (or merge) a commit to `main`, or re-run the latest *Build and release* run on `main` (the version stays the
+   same until the commit is tagged).
+2. Watch *Actions → Build and release*. The `publish` job uploads the wheel, verifies its hash on the server, updates the
    indexes, downloads the wheel back over HTTPS and installs it with pipx in a clean photobooth-app environment.
 
 ## 6. Verify the repository
@@ -134,9 +135,10 @@ repository) `gh attestation verify <wheel> --repo robbmaclean/photoz-gallery-syn
 | `Host key verification failed` | Server key changed or `PACKAGES_SSH_HOST` differs from the known_hosts host name. Redo step 3. |
 | `Permission denied (publickey)` | Public key not in `~/.ssh/authorized_keys` of `PACKAGES_SSH_USER`, or wrong permissions (700/600). |
 | `.publish.lock exists` | A publish is running or one crashed. If no workflow is running, remove it: `ssh pkgpublish@… rmdir ~/packages.robbmaclean.com/python/.publish.lock`, then re-run. |
-| `already published with different content` | A wheel with that version exists with other bytes. Versions are immutable: bump the version and tag again. |
+| `already published with different content` | A wheel with that version exists with other bytes. Usually a previous release published but could not tag its commit, so the next commit got the same version. Check that `vX.Y.Z` exists on the commit that was published; if not, create it there (`git tag vX.Y.Z <sha> && git push origin vX.Y.Z` — the only case for a manual tag) and re-run. Versions are immutable. |
 | `contains wheels but no manifest.json` | Someone removed the manifest; restore it from a backup (it lists filename, sha256 and size of each wheel) rather than regenerating blindly. |
 | Hash check after download fails | Caching proxy/CDN or a partial upload; investigate before telling anyone to install. |
 | `pip download` 404 | Subdomain web directory differs from `PACKAGES_PYTHON_ROOT`, or HTTPS not active. |
 
-Re-running a failed `publish` job is safe: identical files are recognized and the indexes are regenerated.
+Re-running a failed `publish` or `release` job is safe: identical files are recognized, the indexes are regenerated,
+an existing tag on the same commit and an existing GitHub Release are left alone.
