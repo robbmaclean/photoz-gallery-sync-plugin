@@ -101,18 +101,17 @@ def expect(condition: bool, message: str) -> None:
     print(f"ok - {message}", flush=True)
 
 
-def bumped_wheel(wheel: Path, out: Path) -> tuple[Path, str]:
-    """Build a second wheel with the next patch version, the way CI does it (APP_VERSION; the source is not changed)."""
-    version = pub.wheel_metadata(wheel)["version"]
-    major, minor, patch = (int(x) for x in re.match(r"(\d+)\.(\d+)\.(\d+)", version).groups())
-    new_version = f"{major}.{minor}.{patch + 1}"
+def build_wheel(out: Path, app_version: str, branch: str = "main", build_number: str = "1") -> tuple[Path, str]:
+    """Build a wheel the way CI does (APP_VERSION/APP_BRANCH/APP_BUILD_NUMBER; the source tree is not changed)."""
     src = out / "src"
     shutil.copytree(REPO / "photoz_gallery_sync_plugin", src / "photoz_gallery_sync_plugin", ignore=shutil.ignore_patterns("__pycache__"))
     for name in ("pyproject.toml", "README.md", "hatch_build.py"):
         shutil.copy(REPO / name, src / name)
     build = [sys.executable, "-m", "build", "--wheel", "--no-isolation", "--outdir", str(out / "dist")]
-    subprocess.run(build, cwd=src, check=True, capture_output=True, env=dict(os.environ, APP_VERSION=f"{new_version} (lifecycle)"))
-    return next((out / "dist").glob(f"*-{new_version}-*.whl")), new_version
+    env = dict(os.environ, APP_VERSION=app_version, APP_BRANCH=branch, APP_BUILD_NUMBER=build_number)
+    subprocess.run(build, cwd=src, check=True, capture_output=True, env=env)
+    wheel = next((out / "dist").glob("*.whl"))
+    return wheel, pub.wheel_metadata(wheel)["version"]
 
 
 def serve(directory: Path) -> str:
@@ -132,7 +131,8 @@ def simulate_raspberry_pi_os_pip_conf() -> None:
     Path("/etc/pip.conf").write_text("[global]\nextra-index-url=https://pypi.org/simple\n")
 
 
-def full_lifecycle(lc: Lifecycle, v1: str, v2: str, release_v2) -> None:
+def full_lifecycle(lc: Lifecycle, v1: str, versions: dict[str, str], release) -> None:
+    v2, pre, final = versions["next"], versions["prerelease"], versions["final"]
     lc.data_dir.mkdir(parents=True, exist_ok=True)
 
     result = lc.install()
@@ -153,12 +153,20 @@ def full_lifecycle(lc: Lifecycle, v1: str, v2: str, release_v2) -> None:
     state = lc.data_dir / "photoz-gallery-sync" / "state.sqlite"
     expect(state.is_file(), "plugin state lives in the photobooth-app data directory")
 
-    release_v2()  # a new release appears in the package index
+    release("next")  # a new release appears in the package index
     expect(lc.upgrade().returncode == 0, "upgrade command succeeds")
     after = lc.freeze()
     expect(after[PROJECT] == v2 and {k: v for k, v in after.items() if k != PROJECT} == baseline, f"upgrade to {v2} changes only the plugin")
     report = lc.inspect()
     expect(report["plugin_version"] == v2 and report["display_version"] == f"{v2} (lifecycle)", "upgraded version is discovered with its build stamp")
+
+    # manual pre-release from a branch: only installed when asked for explicitly, then replaced by the production release
+    release("prerelease")
+    expect(lc.upgrade().returncode == 0 and lc.freeze()[PROJECT] == v2, f"upgrade command ignores the newer pre-release {pre}")
+    expect(lc.install_version(pre).returncode == 0 and lc.freeze()[PROJECT] == pre, f"pre-release {pre} installs with its exact version")
+    expect(lc.inspect()["display_version"] == f"{pre} (lifecycle)", "pre-release reports its version on the dashboard")
+    release("final")
+    expect(lc.upgrade().returncode == 0 and lc.freeze()[PROJECT] == final, f"upgrade command moves from the pre-release to {final}")
 
     expect(lc.install_version(v1).returncode == 0, f"install-specific-version command (rollback to {v1}) succeeds")
     expect(lc.freeze()[PROJECT] == v1 and lc.inspect()["plugin_version"] == v1, f"rolled back to {v1}")
@@ -222,12 +230,22 @@ def main() -> int:
             if len(wheels) != 1:
                 raise SystemExit("expected exactly one wheel in the wheel directory; run 'docker compose run --rm build' first")
             v1 = pub.wheel_metadata(wheels[0])["version"]
-            wheel2, v2 = bumped_wheel(wheels[0], work / "next")
+            major, minor, patch = (int(x) for x in re.match(r"(\d+)\.(\d+)\.(\d+)", v1).groups())
+            following, after_that = f"{major}.{minor}.{patch + 1}", f"{major}.{minor}.{patch + 2}"
+            built = {
+                "next": build_wheel(work / "next", f"{following} (lifecycle)"),
+                "prerelease": build_wheel(work / "pre", f"{after_that}-feature-x.1 (lifecycle)", "feature/x", "7"),
+                "final": build_wheel(work / "final", f"{after_that} (lifecycle)"),
+            }
             site = work / "site"
             remote = pub.LocalRemote(str(site / "python"))
-            pub.publish(remote, wheels[0], require_final=False)
+            pub.publish(remote, wheels[0], policy="any")
             find_links = f"{serve(site)}/python/simple/{PROJECT}/"
-            full_lifecycle(Lifecycle(work, find_links), v1, v2, lambda: pub.publish(remote, wheel2, require_final=False))
+
+            def release(name: str) -> None:
+                pub.publish(remote, built[name][0], policy="prerelease")
+
+            full_lifecycle(Lifecycle(work, find_links), v1, {name: version for name, (_, version) in built.items()}, release)
     print("package lifecycle test passed", flush=True)
     return 0
 

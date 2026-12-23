@@ -74,8 +74,10 @@ DreamHost may move shared hosting to a new machine; then repeat this step.
 
 Repository `robbmaclean/photoz-gallery-sync-plugin` → *Settings → Environments → New environment* `package-repository`:
 
-- **Deployment branches and tags:** *Selected branches and tags* → add branch rule `main`. Only release runs from
-  `main` can use the credentials; pull requests and other branches never see them.
+- **Deployment branches and tags:** *No restriction*. Releases come from `main` and manual pre-releases from any branch
+  (*Run workflow*), so the environment must be usable from every branch. Only people with write access can start
+  workflow runs, and the workflow never runs the publish job for pull requests (fork pull requests get no secrets
+  anyway). Optionally add *Required reviewers* = yourself to approve every publication, including pre-releases.
 - Optional: *Required reviewers* = yourself, to approve each publication.
 - **Environment secrets**
 

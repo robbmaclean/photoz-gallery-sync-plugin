@@ -48,16 +48,18 @@ Every adapter must pass `tests/adapter_contract.py`. Test failure paths, not jus
   GitVersion (full history checkout), image build, lint, unit, integration, wheel build with `APP_VERSION` +
   `twine check`, package lifecycle test, wheel artifact. arm64 (QEMU) runs the same tests on `main`/manual runs
   (slow, not a release gate). On `main` only: provenance attestation → `publish` (protected environment) → `release`
-  (tag `vX.Y.Z` via the API, GitHub Release). See the README and [package-repository-setup.md](package-repository-setup.md).
+  (tag `vX.Y.Z` via the API, GitHub Release). Manual runs on other branches publish a pre-release (`X.Y.ZrcN` on
+  `release/*`/`hotfix/*`, otherwise `X.Y.Z.devN+branch`, N = run number) to the package index only. See the README and [package-repository-setup.md](package-repository-setup.md).
 
 ## Versioning
 
 No version is stored in the repository ([README → Versioning](../README.md#versioning)). `GitVersion.yml` (GitVersion 7)
 computes SemVer from tags + Conventional Commits; CI passes `"<semVer> (<shortSha>)"` as `APP_VERSION` to the build.
-`hatch_build.py` is both hatchling's version source (PEP 440 conversion: `X.Y.Z-label.N` → `X.Y.Z.devN+label`,
-unset → `0.0.0+local`, invalid → build fails) and a wheel build hook that adds `_build_info.py` (display version) to the
-wheel only; `photoz_gallery_sync_plugin.__version__` reads it and falls back to `dev`. The publisher refuses anything
-but final `X.Y.Z` versions.
+`hatch_build.py` is both hatchling's version source (PEP 440 conversion with `APP_BRANCH` and `APP_BUILD_NUMBER`:
+`X.Y.Z-label.N` → `X.Y.ZrcB` on release/hotfix branches, else `X.Y.Z.devB+label`, B = run number; unset →
+`0.0.0+local`, invalid → build fails) and a wheel build hook that adds `_build_info.py` (display version) to the
+wheel only; `photoz_gallery_sync_plugin.__version__` reads it and falls back to `dev`. The publisher accepts final `X.Y.Z` versions, CI pre-releases only with
+`--allow-prerelease`, and never local builds.
 
 Check the version for the current checkout: `docker run --rm -e DO_NOT_TRACK=1 -v "${PWD}:/repo" gittools/gitversion:7.0.2 /repo --output json --show-variable SemVer`.
 To test scenarios, build a scratch repository in a Docker volume (sample tags and feat/fix/breaking commits, a

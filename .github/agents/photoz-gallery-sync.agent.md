@@ -62,4 +62,5 @@ photobooth-app's existing environment.
   `fix:`/`chore:`/`docs:`/… patch, `!`/`BREAKING CHANGE:` major — only when genuinely breaking). Every push to `main`
   is released automatically.
 - Never commit a version number anywhere; versions come from Git via GitVersion in CI (`GitVersion.yml`,
-  `hatch_build.py`). Never create or move `vX.Y.Z` tags by hand.
+  `hatch_build.py`). Never create or move `vX.Y.Z` tags by hand. Pre-releases for booth testing come from manual
+  workflow runs on a branch (published to the index, installable by exact version only, never tagged).

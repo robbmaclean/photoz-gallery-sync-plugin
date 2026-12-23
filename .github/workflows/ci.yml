@@ -1,10 +1,12 @@
 name: Build and release
 
 # Version: GitVersion 7 from Git history + Conventional Commits (GitVersion.yml). No version is stored in the repo.
-#   push to main        -> X.Y.Z: test, build, publish to packages.robbmaclean.com, tag vX.Y.Z, GitHub Release
-#   pull request        -> test and build only
-#   workflow_dispatch   -> any branch: test and build a pre-release X.Y.Z-branch.N (main: full release)
-# Publishing never upgrades any installed photo booth.
+#   push to main               -> release X.Y.Z: test, build, publish to packages.robbmaclean.com, tag vX.Y.Z, GitHub Release
+#   pull request               -> test and build only
+#   workflow_dispatch, main    -> same as a push to main
+#   workflow_dispatch, branch  -> pre-release: test, build, publish to packages.robbmaclean.com (no tag, no GitHub Release)
+#                                 release/* and hotfix/*: X.Y.ZrcN; other branches: X.Y.Z.devN+branch (N = run number)
+# pip only installs a pre-release when its exact version is requested. Publishing never upgrades any photo booth.
 on:
   push:
     branches: [main]
@@ -19,7 +21,7 @@ env:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }} # never interrupt a release
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # never interrupt a release or pre-release
 
 jobs:
   test-and-build:
@@ -28,7 +30,8 @@ jobs:
     timeout-minutes: 45
     outputs:
       version: ${{ steps.gitversion.outputs.semVer }}
-      app-version: ${{ steps.app-version.outputs.value }}
+      package-version: ${{ steps.package.outputs.version }}
+      display-version: ${{ steps.package.outputs.display }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,10 +48,11 @@ jobs:
         id: app-version
         env:
           SEMVER: ${{ steps.gitversion.outputs.semVer }}
+          FULL_SEMVER: ${{ steps.gitversion.outputs.fullSemVer }}
           SHORT_SHA: ${{ steps.gitversion.outputs.shortSha }}
         run: |
           echo "value=$SEMVER ($SHORT_SHA)" >> "$GITHUB_OUTPUT"
-          echo "### Version $SEMVER" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Version $FULL_SEMVER" >> "$GITHUB_STEP_SUMMARY"
       - name: Build development image (Debian Trixie, Python 3.13, pipx)
         run: docker compose build
       - name: Lint and format check
@@ -60,7 +64,19 @@ jobs:
       - name: Build wheel and validate package metadata
         env:
           APP_VERSION: ${{ steps.app-version.outputs.value }}
+          APP_BRANCH: ${{ github.head_ref || github.ref_name }}
+          APP_BUILD_NUMBER: ${{ github.run_number }}
         run: docker compose run --rm build
+      - name: Package version
+        id: package
+        run: |
+          set -eu
+          wheel=$(ls dist/*.whl)
+          version=$(python3 -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); m = [n for n in z.namelist() if n.endswith(\".dist-info/METADATA\")][0]; print([l for l in z.read(m).decode().splitlines() if l.startswith(\"Version: \")][0][9:])" "$wheel")
+          display=$(python3 -c "import sys, zipfile; ns = {}; exec(zipfile.ZipFile(sys.argv[1]).read(\"photoz_gallery_sync_plugin/_build_info.py\"), ns); print(ns[\"VERSION\"])" "$wheel")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "display=$display" >> "$GITHUB_OUTPUT"
+          echo "Package version: \`$version\` (dashboard shows \`$display\`)" >> "$GITHUB_STEP_SUMMARY"
       - name: Package lifecycle test of the built wheel (pipx install, discovery, upgrade, rollback, uninstall, other versions)
         run: docker compose run --rm package-test
       - name: Checksums
@@ -101,8 +117,8 @@ jobs:
   provenance:
     name: Build provenance attestation
     needs: test-and-build
-    # Releases only. Attestations need a public repository (private ones need GitHub Enterprise Cloud).
-    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    # Published builds only (main releases and manual pre-releases). Attestations need a public repository (private ones need GitHub Enterprise Cloud).
+    if: github.event_name != 'pull_request' && !github.event.repository.private
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -120,10 +136,12 @@ jobs:
   publish:
     name: Publish to packages.robbmaclean.com/python
     needs: [test-and-build, provenance]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.test-and-build.result == 'success' && needs.provenance.result != 'failure' }}
+    # main: release; any other branch (manual runs only, as push only triggers on main): pre-release
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.test-and-build.result == 'success' && needs.provenance.result != 'failure' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    # Protected environment: holds the deployment SSH key; restricted to the main branch (docs/package-repository-setup.md).
+    # Protected environment holding the deployment SSH key (docs/package-repository-setup.md). Only people with write
+    # access can start manual runs; pull request runs never reach this job.
     environment:
       name: package-repository
       url: ${{ vars.PACKAGES_BASE_URL }}/simple/photoz-gallery-sync-plugin/
@@ -131,8 +149,10 @@ jobs:
       group: publish-python-package-repository
       cancel-in-progress: false
     env:
-      VERSION: ${{ needs.test-and-build.outputs.version }}
-      APP_VERSION: ${{ needs.test-and-build.outputs.app-version }}
+      VERSION: ${{ needs.test-and-build.outputs.package-version }}
+      DISPLAY_VERSION: ${{ needs.test-and-build.outputs.display-version }}
+      SEMVER: ${{ needs.test-and-build.outputs.version }}
+      IS_RELEASE: ${{ github.ref == 'refs/heads/main' }}
       SSH_HOST: ${{ vars.PACKAGES_SSH_HOST }}
       SSH_USER: ${{ vars.PACKAGES_SSH_USER }}
       SSH_PORT: ${{ vars.PACKAGES_SSH_PORT || '22' }}
@@ -176,12 +196,15 @@ jobs:
       - name: Upload wheel, then update indexes
         if: steps.config.outputs.enabled == 'true'
         run: |
+          if [ "$IS_RELEASE" = "true" ]; then
+            set -- --release-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$SEMVER"
+          else
+            set -- --allow-prerelease
+          fi
           python3 tools/publish_python_index.py \
             --ssh-target "$SSH_USER@$SSH_HOST" --ssh-port "$SSH_PORT" \
             --ssh-key "$RUNNER_TEMP/ssh/key" --known-hosts "$RUNNER_TEMP/ssh/known_hosts" \
-            --remote-root "$REMOTE_ROOT" \
-            --release-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION" \
-            dist/*.whl
+            --remote-root "$REMOTE_ROOT" "$@" dist/*.whl
       - name: Remove SSH key
         if: always() && steps.config.outputs.enabled == 'true'
         run: rm -rf "$RUNNER_TEMP/ssh"
@@ -197,11 +220,22 @@ jobs:
         run: |
           docker compose build
           docker compose run --rm package-test python tools/package_lifecycle_test.py \
-            --find-links "$BASE_URL/simple/photoz-gallery-sync-plugin/" --version "$VERSION" --display-version "$APP_VERSION"
+            --find-links "$BASE_URL/simple/photoz-gallery-sync-plugin/" --version "$VERSION" --display-version "$DISPLAY_VERSION"
+      - name: Install command
+        if: steps.config.outputs.enabled == 'true'
+        run: |
+          {
+            if [ "$IS_RELEASE" = "true" ]; then echo "### Published release \`$VERSION\`"; else echo "### Published pre-release \`$VERSION\`"; fi
+            echo "Install on the photo booth (then \`systemctl --user restart photobooth-app\`):"
+            echo '```bash'
+            echo "pipx inject --force photobooth-app \"photoz-gallery-sync-plugin==$VERSION\" --pip-args=\"--isolated --no-index --find-links=$BASE_URL/simple/photoz-gallery-sync-plugin/\""
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   release:
     name: Tag and GitHub Release
     needs: [test-and-build, publish]
+    # releases from main only; pre-releases are never tagged (tags drive the version calculation)
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.publish.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:

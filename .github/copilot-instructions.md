@@ -60,7 +60,9 @@ and `docs/status.md` before making changes. Requirements: `docs/original-develop
   build and `hatch_build.py` stamps it into the wheel only. Every push to `main` is a release: test → build → publish
   to `https://packages.robbmaclean.com/python/simple/` (general-purpose package domain; Python under `/python/` only)
   → tag `vX.Y.Z` (automatically, never by hand) → GitHub Release. Published versions are immutable and never deleted.
-  Other branches build pre-releases `X.Y.Z-branch.N` that are never published or tagged.
+  Manual runs on other branches publish pre-releases to the package index only (never tagged, never GitHub
+  Releases): `X.Y.ZrcN` on `release/*`/`hotfix/*`, otherwise `X.Y.Z.devN+branch` (N = workflow run number). They are
+  installed only by exact version; the normal install/upgrade commands must never pick up pre-releases.
 - **Commit messages use Conventional Commits** and choose the type deliberately — it sets the next version:
   `feat:` → MINOR; `fix:`/`perf:`/`chore:`/`docs:`/`refactor:`/`test:`/`ci:`/`build:` → PATCH; `type!:` or a
   `BREAKING CHANGE:` footer → MAJOR, only for genuinely breaking changes (e.g. dropping a photobooth-app major,

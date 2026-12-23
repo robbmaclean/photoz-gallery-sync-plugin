@@ -139,4 +139,17 @@ every push to `main` is released, publishing happens **before** tagging, and the
 publishing succeeded. Untagged main commits get the same version as the failed release, so a half-finished release can
 never be followed by a different file under the same version: the publisher refuses to overwrite it. Only final
 `X.Y.Z` versions are published; branch builds are artifacts only. The first version is `1.0.0` (`next-version`).
-The `package-repository` environment is restricted to `main` instead of `v*` tags.
+The `package-repository` environment is no longer restricted to `v*` tags (see D25).
+
+### D25 — Manual pre-releases from any branch
+For testing on the booth before merging, a manual run (*workflow_dispatch*) on a non-`main` branch publishes a
+pre-release to the package index. Version: GitVersion's SemVer pre-release cannot be used verbatim (PEP 440 knows only
+a/b/rc/dev) and its pre-release number stays the same for every commit on a branch, so the workflow run number is the
+build number: `release/*` and `hotfix/*` → `X.Y.ZrcN` (clean release candidates), other branches →
+`X.Y.Z.devN+<branch label>` (branch visible in the version). pip ignores pre-releases unless the exact version is
+requested, so the normal install/upgrade commands never pick them up, and upgrading later moves to the production
+release when it is newer (verified by the package lifecycle test). Pre-releases are not tagged (tags are GitVersion's
+version source; branch tags merged into `main` could skew the next release) and not put on GitHub Releases. The
+`package-repository` environment therefore has no branch restriction; only collaborators can start manual runs and
+pull request runs never reach the publish job. Workflow runs are only cancelled for pull requests, never mid-publish.
+The dashboard shows "<package version> (<sha>)".

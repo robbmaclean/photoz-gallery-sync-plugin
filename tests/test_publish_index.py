@@ -127,7 +127,18 @@ def test_rejects_non_pure_python_wheels(tmp_path, repo):
 
 def test_only_final_versions_are_published_by_default(tmp_path, repo):
     remote, root = repo
-    for version in ("1.1.0.dev3+feature.x", "0.0.0+local"):
-        with pytest.raises(pub.PublishError, match="only final"):
+    for version in ("1.1.0.dev3+feature.x", "1.1.0rc4", "0.0.0+local"):
+        with pytest.raises(pub.PublishError, match="not publishable"):
             pub.publish(remote, make_wheel(tmp_path, version))
     assert not (root / "releases").exists()
+
+
+def test_prereleases_are_published_only_when_allowed_and_never_local_builds(tmp_path, repo):
+    remote, root = repo
+    for version in ("1.1.0.dev3+feature.x", "1.1.0rc4", "1.1.0"):
+        assert pub.publish(remote, make_wheel(tmp_path, version), policy="prerelease") == "published"
+    for version in ("0.0.0+local", "1.1.0+local", "1.1.0.dev3", "1.1.0a1"):
+        with pytest.raises(pub.PublishError, match="not publishable"):
+            pub.publish(remote, make_wheel(tmp_path, version), policy="prerelease")
+    hrefs = [link["href"].split("#")[0].rsplit("/", 1)[1] for link in links(root / "simple" / "photoz-gallery-sync-plugin" / "index.html")]
+    assert len(hrefs) == 3

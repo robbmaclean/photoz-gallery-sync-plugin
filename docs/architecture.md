@@ -40,7 +40,8 @@ Raspberry Pi: photobooth-app 9.2.2 in its pipx venv (systemd user service, cwd ~
   version-independent code, so a changed photobooth-app cannot break discovery.
 - Versions come from Git (GitVersion + Conventional Commits, D24); nothing is stored in the repository. Every push to
   `main` builds and tests once, publishes that file to the static index over SSH (`tools/publish_python_index.py`,
-  D20), then tags the commit `vX.Y.Z` and attaches the wheel to the GitHub Release.
+  D20), then tags the commit `vX.Y.Z` and attaches the wheel to the GitHub Release. Manual runs on other branches publish
+  pre-releases (`X.Y.ZrcN` / `X.Y.Z.devN+branch`) to the index only, installable by exact version (D25).
 
 ## Data flow
 

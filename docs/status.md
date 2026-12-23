@@ -26,6 +26,8 @@ Last updated: 2026-12-22 (unreleased; the first release from `main` will be `1.0
       CI and release workflows, README/docs restructure
 - [x] Automatic versioning: GitVersion 7 + Conventional Commits, version injected at build time, every `main`
       build released and tagged `vX.Y.Z`; scenarios checked with GitVersion 7.0.2 in a scratch repository
+- [x] Manual pre-releases from any branch (`X.Y.ZrcN` / `X.Y.Z.devN+branch`) published to the package index;
+      install-by-exact-version and upgrade-to-production verified with pipx
 - [x] Automated tests: acceptance criteria with fakes, real photobooth-app 9.2.2 integration, publisher,
       and real pipx package lifecycle (all passing in Docker on Windows x86-64)
 

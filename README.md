@@ -15,6 +15,7 @@ A [photobooth-app](https://photobooth-app.org/) plugin that archives every photo
 - [Raspberry Pi installation and usage](#raspberry-pi-installation-and-usage)
 - [Local development quick start](#local-development-quick-start)
 - [Publishing a release](#publishing-a-release)
+  - [Testing a pre-release on the photo booth](#testing-a-pre-release-on-the-photo-booth-before-merging)
 - [Versioning](#versioning)
 - [Configuration](#configuration)
 - [Features](#features)
@@ -192,9 +193,7 @@ The [Build and release workflow](.github/workflows/ci.yml) then, for that commit
 3. tags the commit `v1.3.0` and creates the [GitHub Release](https://github.com/robbmaclean/photoz-gallery-sync-plugin/releases)
    `v1.3.0` with the wheel and `SHA256SUMS` (plus a build provenance attestation when the repository is public).
 
-Pull requests are tested and built but never released. To build a test version of any branch, run the workflow
-manually (*Actions → Build and release → Run workflow → branch*); it produces a pre-release wheel such as
-`1.3.1.dev2+my.change` as a workflow artifact, which is never published or tagged.
+Pull requests are tested and built but never published.
 
 Verify: the workflow run is green and its summary shows *Released and tagged `v1.3.0`*; the release page lists the
 wheel; the [project index](https://packages.robbmaclean.com/python/simple/photoz-gallery-sync-plugin/) lists the version.
@@ -202,6 +201,35 @@ Optionally `gh attestation verify <wheel> --repo robbmaclean/photoz-gallery-sync
 
 Published versions are never overwritten or deleted, so every earlier version stays installable for rollback.
 **Publishing does not upgrade any photo booth**; run the upgrade command on each booth when convenient.
+
+### Testing a pre-release on the photo booth before merging
+
+1. On GitHub: *Actions → Build and release → Run workflow*, choose your branch, *Run workflow*.
+2. When the run is green, its summary shows the published pre-release and the exact install command, e.g.
+
+   ```bash
+   pipx inject --force photobooth-app "photoz-gallery-sync-plugin==1.4.0.dev57+qr.codes" --pip-args="--isolated --no-index --find-links=https://packages.robbmaclean.com/python/simple/photoz-gallery-sync-plugin/"
+   systemctl --user restart photobooth-app
+   ```
+
+   The dashboard card then shows *plugin version* `1.4.0.dev57+qr.codes (a1b2c3d)`.
+3. After testing, merge the pull request. The `main` build releases the production version (e.g. `1.4.0`).
+4. On the booth, run the normal [upgrade command](#upgrade). It moves from the pre-release to the production release
+   when that is newer (`1.4.0` is newer than `1.4.0.dev57…`). If `main` released a lower version (for example the
+   merge commit was a `fix:` while the branch had a `feat:`), use the [specific version command](#install-a-specific-version--roll-back)
+   with the production version instead.
+
+Pre-release versions:
+
+| Branch | Package version | Example |
+|---|---|---|
+| `release/*`, `hotfix/*` | `X.Y.Zrc<run>` | `1.4.0rc57` |
+| any other branch | `X.Y.Z.dev<run>+<branch>` | `1.4.0.dev57+qr.codes` (branch `feature/qr-codes`) |
+
+`X.Y.Z` is the version GitVersion expects for the branch, `<run>` the workflow run number (every run is unique).
+Pre-releases are published to the package index only — never tagged and never on GitHub Releases — and **are never
+installed by the normal install or upgrade commands**: pip only picks a pre-release when you name its exact version.
+A run of the same branch can be repeated at any time; each produces a new version.
 
 > **Provisional:** publishing to packages.robbmaclean.com needs the one-time DreamHost and GitHub setup in
 > [docs/package-repository-setup.md](docs/package-repository-setup.md). Until it is configured, releases are tagged and
@@ -212,7 +240,8 @@ Published versions are never overwritten or deleted, so every earlier version st
 - **No version number is ever committed.** The version is calculated in GitHub Actions by
   [GitVersion 7](https://gitversion.net/) ([GitVersion.yml](GitVersion.yml)) from the latest `vX.Y.Z` tag and the
   [Conventional Commits](https://www.conventionalcommits.org/) messages since then. `main` builds get `X.Y.Z`, other
-  branches `X.Y.Z-branch.N`. The first release is `1.0.0`.
+  branches the SemVer pre-release `X.Y.Z-branch.N`, which becomes a Python pre-release version
+  ([see above](#testing-a-pre-release-on-the-photo-booth-before-merging)). The first release is `1.0.0`.
 - **Commit messages decide the next version**, so choose the type deliberately:
 
   | Commit message | Next version |
@@ -223,15 +252,17 @@ Published versions are never overwritten or deleted, so every earlier version st
 
   All commits since the last release count; the highest bump wins. `+semver: minor` / `+semver: major` in a message
   also work. `main` always moves at least one PATCH.
-- **Where it appears:** the wheel version (`1.3.0`, pre-releases as PEP 440 `1.3.1.dev2+branch`), the wheel file name,
-  the package index, the GitHub Release, the plugin's Admin Center dashboard card (*plugin version* `1.3.0 (a1b2c3d)`),
-  and the `plugin_version` sent to the gallery. CI passes it to the build as `APP_VERSION`; `hatch_build.py` writes it
-  only into the built wheel.
+- **Where it appears:** the wheel version and file name (`1.3.0`, pre-releases `1.3.1rc57` / `1.3.1.dev57+branch`),
+  the package index, the GitHub Release (releases only), the plugin's Admin Center dashboard card
+  (*plugin version* `1.3.0 (a1b2c3d)`), and the `plugin_version` sent to the gallery. CI passes `APP_VERSION`
+  (`<semVer> (<sha>)`), `APP_BRANCH` and `APP_BUILD_NUMBER` to the build; `hatch_build.py` writes the result only into
+  the built wheel.
 - **Tags** `vX.Y.Z` are created automatically after a successful release from `main`; they are the base for the next
   calculation. Do not create or move them by hand.
 - Local builds (`docker compose run --rm build`) without `APP_VERSION` produce `0.0.0+local` (display `local`);
   source/editable installs report `dev`. To try a specific version locally: `APP_VERSION="1.2.3 (test)" docker compose run --rm build`
-  (PowerShell: `$env:APP_VERSION="1.2.3 (test)"; docker compose run --rm build`).
+  (PowerShell: `$env:APP_VERSION="1.2.3 (test)"; docker compose run --rm build`); for a pre-release also set
+  `APP_BRANCH` and `APP_BUILD_NUMBER`, e.g. `APP_VERSION="1.4.0-qr-codes.1 (test)" APP_BRANCH=feature/qr-codes APP_BUILD_NUMBER=57`.
 - Check what CI would calculate for the current checkout:
   `docker run --rm -e DO_NOT_TRACK=1 -v "${PWD}:/repo" gittools/gitversion:7.0.2 /repo --output json --show-variable SemVer`
 ## Configuration

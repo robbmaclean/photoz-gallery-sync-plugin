@@ -163,10 +163,23 @@ class SshRemote(Remote):
 
 
 # ------------------------------------------------------------------ publishing
-def publish(remote: Remote, wheel: Path, *, now: str | None = None, release_url: str | None = None, require_final: bool = True) -> str:
+FINAL_RE = re.compile(r"\d+\.\d+\.\d+")
+PRERELEASE_RE = re.compile(r"\d+\.\d+\.\d+(rc\d+|\.dev\d+\+[a-z0-9]+(\.[a-z0-9]+)*)")
+
+
+def check_version_policy(version: str, policy: str) -> None:
+    """release: only X.Y.Z (main). prerelease: also CI pre-releases X.Y.ZrcN / X.Y.Z.devN+label. any: tests only."""
+    if policy == "any" or FINAL_RE.fullmatch(version):
+        return
+    if policy == "prerelease" and PRERELEASE_RE.fullmatch(version):
+        return
+    allowed = "final X.Y.Z releases" if policy == "release" else "X.Y.Z, X.Y.ZrcN or X.Y.Z.devN+label versions built by CI"
+    raise PublishError(f"version {version} is not publishable: only {allowed} are published (never local builds)")
+
+
+def publish(remote: Remote, wheel: Path, *, now: str | None = None, release_url: str | None = None, policy: str = "release") -> str:
     meta = wheel_metadata(wheel)
-    if require_final and not re.fullmatch(r"\d+\.\d+\.\d+", meta["version"]):
-        raise PublishError(f"{wheel.name}: only final X.Y.Z releases (builds of main) are published, not {meta['version']}")
+    check_version_policy(meta["version"], policy)
     project = normalize(meta["name"])
     digest = sha256_of(wheel)
     lock = ".publish.lock"
@@ -239,6 +252,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--known-hosts")
     parser.add_argument("--remote-root", help="absolute path of the Python repository root on the server")
     parser.add_argument("--release-url", help="GitHub Release URL recorded in the manifest")
+    parser.add_argument("--allow-prerelease", action="store_true", help="also publish CI pre-releases (X.Y.ZrcN, X.Y.Z.devN+label)")
     args = parser.parse_args(argv)
 
     if args.local_root:
@@ -252,7 +266,7 @@ def main(argv: list[str] | None = None) -> int:
 
     for wheel in args.wheels:
         try:
-            outcome = publish(remote, wheel, release_url=args.release_url)
+            outcome = publish(remote, wheel, release_url=args.release_url, policy="prerelease" if args.allow_prerelease else "release")
         except PublishError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
