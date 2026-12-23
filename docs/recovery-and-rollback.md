@@ -41,10 +41,10 @@ Release notes state when a release changes the state format incompatibly.
 
 - **Plugin misbehaves during an event:** turn **enabled** off in the Admin Center (or uninstall). Photos keep being
   taken; the queue waits. Turn it on later to catch up.
-- **photobooth-app was removed by `pipx uninject` without `--leave-deps`:** `pipx install --force photobooth-app==9.2.2`
+- **photobooth-app was removed by `pipx uninject` without `--leave-deps`:** `pipx install --force photobooth-app==<your version, e.g. 9.2.2>`
   and restart. Your photos, photobooth-app config and plugin state are in `~/photobooth-data` and are untouched.
 - **Interrupted upgrade (power loss during pipx):** run the upgrade command again; if photobooth-app does not start,
-  `pipx install --force photobooth-app==9.2.2` (keeps the plugin), then run the upgrade command again. Avoid plain
+  `pipx install --force photobooth-app==<your version>` (keeps the plugin), then run the upgrade command again. Avoid plain
   `pipx reinstall photobooth-app` if photobooth-app was originally installed without a version pin: it reinstalls the
   newest photobooth-app.
 - **Corrupted state database:** stop photobooth-app, move `state.sqlite*` aside (keep it), start again. The plugin

@@ -8,9 +8,9 @@ dynamic = ["version"]
 description = "photobooth-app plugin that archives kiosk media to the Photoz gallery over an authenticated HTTPS API"
 readme = "README.md"
 requires-python = ">=3.11"
-# Exact, tested photobooth-app version (see adapters/adapter_factory.py VERIFIED_VERSIONS). Broaden only after
-# compatibility testing. All other runtime dependencies (requests, pydantic, SQLAlchemy, pluggy) come with photobooth-app.
-dependencies = ["photobooth-app==9.2.2"]
+# Any photobooth-app release of the supported major version (adapters/adapter_factory.py SUPPORTED_MAJORS; a test keeps
+# them in sync). All other runtime dependencies (requests, pydantic, SQLAlchemy, pluggy) come with photobooth-app.
+dependencies = ["photobooth-app>=9,<10"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.13",

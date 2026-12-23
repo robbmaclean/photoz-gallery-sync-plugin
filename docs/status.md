@@ -19,7 +19,8 @@ Last updated: 2026-12-22 (plugin version 0.1.0, unreleased).
       resurrection protection, bulk clear treated as local-only
 - [x] Reconciliation of missed media/revisions and vanished items
 - [x] Retention (disabled + dry-run by default) incl. disk pressure, protections, remote double check,
-      cache and recycle cleanup, resumable operations; never active on unverified photobooth-app versions
+      cache and recycle cleanup, resumable operations; off by default on untested photobooth-app versions
+- [x] Installation requires only the photobooth-app major version (`>=9,<10`); install + start checked on 9.0.0–9.2.2
 - [x] Addendum 1: wheel packaging with `photobooth11` entry point, exact photobooth-app pin, duplicate
       registration guard, Docker dev environment, pipx lifecycle test, static index publisher,
       CI and release workflows, README/docs restructure

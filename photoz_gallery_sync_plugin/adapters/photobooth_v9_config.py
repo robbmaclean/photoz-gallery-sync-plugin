@@ -47,9 +47,10 @@ class Retention(BaseModel):
 
 
 class Advanced(BaseModel):
-    allow_unverified_photobooth_version: bool = Field(
+    allow_retention_on_untested_photobooth_version: bool = Field(
         default=False,
-        description="Run on a photobooth-app 9.x release that has not been verified with this plugin. Only enable after testing.",
+        description="Allow automatic local retention (deletes local media) on a photobooth-app 9.x release that has not been tested with "
+        "this plugin. Synchronization runs on every 9.x release regardless of this setting.",
     )
 
 

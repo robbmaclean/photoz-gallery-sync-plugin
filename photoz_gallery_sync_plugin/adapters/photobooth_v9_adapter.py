@@ -31,7 +31,7 @@ EXPECTED_HOOK_ARGS = {
     "collection_files_added": {"files", "priority_modifier"},
     "collection_files_updated": {"files"},
     "collection_files_deleted": {"files"},
-    "get_share_links": {"filepath_local", "identifier", "revision"},
+    "get_share_links": {"filepath_local", "identifier"},  # "revision" only exists since 9.2.1 and is not used
     # pluggy omits parameters with defaults (``mediaitem=None``) from argnames
     "sm_after_transition": {"source", "target", "event", "mediaitem_type"},
     "start": set(),

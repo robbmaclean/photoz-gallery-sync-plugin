@@ -6,7 +6,7 @@
 A [photobooth-app](https://photobooth-app.org/) plugin that archives every photo booth picture to the
 [Photoz gallery](https://photoz.robbmaclean.com) and puts offline-capable share QR codes on the kiosk.
 
-- **Supported photobooth-app:** 9.2.2 (verified). Other versions are refused at install time and disabled at runtime.
+- **Supported photobooth-app:** any 9.x release (tested with 9.2.2). Other major versions are refused at install time.
 - **Raspberry Pi:** Raspberry Pi OS 64-bit (Debian 13 Trixie), Python 3.13, photobooth-app installed with pipx.
 - **Package repository:** `https://packages.robbmaclean.com/python/simple/` *(provisional, see [status](#project-status))*
 
@@ -48,8 +48,8 @@ Everything below runs on the Raspberry Pi as the user that runs photobooth-app (
 ### Prerequisites
 
 - Raspberry Pi OS 64-bit (Debian 13 Trixie) with its Python 3.13 and `pipx` (`sudo apt install pipx` if missing).
-- photobooth-app **9.2.2** installed with pipx and running as the systemd user service `photobooth-app`, working
-  directory `~/photobooth-data`. Check: `pipx list --short` must show `photobooth-app 9.2.2`.
+- photobooth-app **9.x** installed with pipx and running as the systemd user service `photobooth-app`, working
+  directory `~/photobooth-data`. Check: `pipx list --short` must show `photobooth-app 9.<something>`.
 - Internet access to `packages.robbmaclean.com` **only while installing or upgrading**.
 - A device ID and device API token issued by the Photoz gallery, and a gallery that implements
   [API v1](docs/api-contract.md) including the parts marked *plugin addition*.
@@ -88,7 +88,7 @@ systemctl --user restart photobooth-app
 ```
 
 > **Always include `--leave-deps`.** Without it, pipx also uninstalls photobooth-app itself (it is the plugin's
-> declared dependency). If that happened, run `pipx install --force photobooth-app==9.2.2` and restart.
+> declared dependency). If that happened, run `pipx install --force photobooth-app==<your version, e.g. 9.2.2>` and restart.
 
 ### Check what is installed
 
@@ -118,13 +118,15 @@ Nothing restarts or upgrades automatically.
   With a plain `--index-url`, pip could pull a different photobooth-app from that index and silently replace
   your installation (we reproduced this). `--isolated --no-index --find-links=…` restricts pip to the plugin's
   own page, so photobooth-app and its dependencies can never be changed by these commands.
-- **Incompatible photobooth-app:** if photobooth-app is not 9.2.2, the install/upgrade fails with
-  `ResolutionImpossible … conflicting dependencies` and nothing is changed. Either stay on the plugin version you
-  have, install photobooth-app 9.2.2 with `pipx install --force photobooth-app==9.2.2` (keeps the installed plugin),
-  or wait for a plugin release that supports your photobooth-app version ([compatibility](docs/compatibility.md)).
-- **Upgrading photobooth-app separately** (e.g. `pipx upgrade photobooth-app`) to an unverified version does not
-  break the booth: the plugin disables itself, keeps its queue and shows the reason on its dashboard card.
-  Do not use `pipx upgrade --include-injected`; it may upgrade photobooth-app too.
+- **Which photobooth-app versions work:** any 9.x release installs and runs (checked with 9.0.0, 9.1.0, 9.2.0,
+  9.2.1 and 9.2.2). On 9.x releases other than the tested 9.2.2 the dashboard card shows a warning and automatic
+  local cleanup (retention) stays off unless you allow it under *Advanced*; uploads, QR codes and deletion sync work.
+- **Incompatible photobooth-app:** if photobooth-app is not 9.x (e.g. 8.x or a future 10.x), the install/upgrade fails
+  with `ResolutionImpossible … conflicting dependencies` and nothing is changed. Stay on the plugin version you have,
+  or wait for a plugin release that supports that major version ([compatibility](docs/compatibility.md)).
+- **Upgrading photobooth-app separately** (e.g. `pipx upgrade photobooth-app`) within 9.x keeps the plugin working.
+  An upgrade to another major version does not break the booth either: the plugin disables itself, keeps its queue
+  and logs the reason. Do not use `pipx upgrade --include-injected`; it may upgrade photobooth-app too.
 - **Persistent data** lives outside the package and survives upgrades, rollbacks, `pipx reinstall` and uninstall:
   `~/photobooth-data/photoz-gallery-sync/` (queue, snapshots, share tokens, deletion records) and
   `~/photobooth-data/config/plugin_photoz_gallery_sync.json` (settings incl. the device token, mode 0600).
@@ -212,10 +214,10 @@ Published versions are never overwritten or deleted, so every earlier version st
 | Connection → gallery base URL | `https://photoz.robbmaclean.com` | HTTPS required (plain HTTP only for `localhost` testing). |
 | Connection → device ID / device API token | empty | Issued by the gallery. Never logged or put into QR codes. |
 | Connection → sync interval | 60 s | Periodic reconciliation and deletion sync. New photos upload immediately. |
-| Retention → enabled / dry run | off / on | Enable dry run first, check the log, then disable dry run. Never active on unverified photobooth-app versions. |
+| Retention → enabled / dry run | off / on | Enable dry run first, check the log, then disable dry run. Only on tested photobooth-app versions unless allowed below. |
 | Retention → grace period | 24 h | Measured only with a synchronized clock. |
 | Retention → minimum free space | 5 GiB / 15 % | The larger value applies. Below it, archived media is removed early. |
-| Advanced → allow unverified photobooth-app version | off | Runs (without retention) on a 9.x release that is not verified. |
+| Advanced → allow retention on untested photobooth-app version | off | Lets retention delete local media on a 9.x release other than 9.2.2. |
 
 ## Features
 
@@ -233,13 +235,13 @@ Published versions are never overwritten or deleted, so every earlier version st
 | Concept | Current value | Where it is defined |
 |---|---|---|
 | Plugin version | 0.1.0 (SemVer) | `photoz_gallery_sync_plugin/__init__.py` |
-| Supported photobooth-app major | 9 | `adapters/adapter_factory.py` (`SUPPORTED_MAJORS`) |
-| Verified photobooth-app versions | 9.2.2 | `VERIFIED_VERSIONS` + wheel dependency `photobooth-app==9.2.2` (kept in sync by a test) |
+| Allowed photobooth-app versions | any 9.x | wheel dependency `photobooth-app>=9,<10`, kept in sync with `SUPPORTED_MAJORS` by a test |
+| Tested photobooth-app versions | 9.2.2 | `VERIFIED_VERSIONS` (other 9.x: warning, retention off by default) |
 | Gallery integration API | v1 | [docs/api-contract.md](docs/api-contract.md) |
 | Python | ≥ 3.11 (3.13 tested) | `requires-python` |
 
-A photobooth-app version is supported only after the full test suite and the Raspberry Pi checklist pass on it;
-it is then added to both places above. Details: [docs/compatibility.md](docs/compatibility.md).
+Supporting a new photobooth-app **major** version needs a new adapter and a plugin release. A new 9.x release works
+without a plugin release; it is added to `VERIFIED_VERSIONS` after the tests and the Raspberry Pi checklist pass on it. Details: [docs/compatibility.md](docs/compatibility.md).
 
 ## Architecture
 
@@ -262,9 +264,9 @@ background thread does all networking. See [docs/architecture.md](docs/architect
 | Symptom | What to do |
 |---|---|
 | Install says `Can't inject … into nonexistent Virtual Environment` | photobooth-app is not installed with pipx for this user. |
-| Install says `ResolutionImpossible` / `conflicting dependencies` | photobooth-app is not 9.2.2. See *Incompatible photobooth-app* above. |
+| Install says `ResolutionImpossible` / `conflicting dependencies` | photobooth-app is not 9.x. See *Incompatible photobooth-app* above. |
 | No "Photoz Gallery Sync" card / config | Restart photobooth-app; check `journalctl --user -u photobooth-app \| grep -i photoz`. |
-| Card says `disabled: …` | The reason is in the status (not enabled, credentials missing, unverified version, duplicate copy). |
+| Card says `disabled: …` | The reason is in the status (not enabled, credentials missing, unsupported major version, incompatible internals, duplicate copy). |
 | `paused: authentication failed` | Wrong device ID/token or device disabled in the gallery. Fix and save. |
 | `paused: gallery unreachable` | No network. Nothing to do; it retries automatically. |
 | No QR code while offline | Turn off Share → *check link connection*. |

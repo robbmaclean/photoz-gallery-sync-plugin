@@ -37,7 +37,7 @@ docker/  compose.yaml            development environment
 |---|---|---|
 | Unit | `docker compose run --rm unit` | Engine, store, retention, deletion, tokens, publisher with `tests/fakes.py` (simulated capture/edit/delete events) and `tests/mock_gallery.py` (HTTP server implementing the API contract). |
 | Integration | `docker compose run --rm integration` | Real photobooth-app 9.2.2: entry-point discovery, duplicate copy handling, Admin Center config, adapter contract, real hooks/DB/deletion end to end. |
-| Package lifecycle | `docker compose run --rm build && docker compose run --rm package-test` | The built wheel with real pipx: install, discovery, start, upgrade, rollback, `pipx reinstall`, uninstall, missing and incompatible photobooth-app (with a Raspberry Pi OS style extra index), no dependency changes, runtime disable on unverified versions. |
+| Package lifecycle | `docker compose run --rm build && docker compose run --rm package-test` | The built wheel with real pipx: install, discovery, start, upgrade, rollback, `pipx reinstall`, uninstall, a missing photobooth-app, another 9.x release (installs and runs) and another major (refused), all with a Raspberry Pi OS style extra index, no dependency changes. |
 | Raspberry Pi | manual | [raspberry-pi-testing.md](raspberry-pi-testing.md) |
 
 Every adapter must pass `tests/adapter_contract.py`. Test failure paths, not just success.
@@ -56,6 +56,7 @@ Every adapter must pass `tests/adapter_contract.py`. Test failure paths, not jus
 
 1. Inspect the upstream source diff for the integration points in [compatibility.md](compatibility.md).
 2. Put the version in `requirements/dev.in`, run `lock`, `build`, `test`, `package-test`; adapt the adapter.
-3. Update `VERIFIED_VERSIONS`, the `photobooth-app` dependency in `pyproject.toml` (a test keeps them in sync),
-   `PHOTOBOOTH_VERIFIED`/`PHOTOBOOTH_OTHER` in `tools/package_lifecycle_test.py`, README, compatibility.md.
+3. New 9.x release: add it to `VERIFIED_VERSIONS` (no dependency change needed). New major: add it to
+   `SUPPORTED_MAJORS`, adjust the `photobooth-app` dependency in `pyproject.toml` (a test keeps them in sync) and add an
+   adapter. Update `PHOTOBOOTH_*` in `tools/package_lifecycle_test.py`, README and compatibility.md.
 4. Run the Raspberry Pi checklist, then release.

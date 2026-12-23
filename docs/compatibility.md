@@ -4,9 +4,10 @@
 
 | Version | Install (wheel dependency) | Runtime |
 |---|---|---|
-| 9.2.2 | **Allowed** (`photobooth-app==9.2.2`) | **Verified**: runs. Covered by integration and package lifecycle tests against the real package. |
-| other 9.x | Refused by pip (`ResolutionImpossible`) | If photobooth-app is changed after installing the plugin: disabled unless `advanced.allow_unverified_photobooth_version` is on; retention is never active. Compatibility checks still run. Verified for 9.2.1 by the package test. |
-| other majors / not detectable | Refused by pip | `InertPlugin` is registered (no hooks). Plugin state on disk is untouched. |
+| 9.2.2 | **Allowed** (`photobooth-app>=9,<10`) | **Tested**: runs. Covered by integration and package lifecycle tests against the real package. |
+| 9.0.0, 9.1.0, 9.2.0, 9.2.1 | **Allowed** | Runs with a dashboard warning; retention off unless `advanced.allow_retention_on_untested_photobooth_version`. Install, registration and start checked with the built wheel for each; full behavior only tested on 9.2.2. |
+| future 9.x | **Allowed** | Same as above. If a hook signature changed incompatibly, the inert plugin is registered instead (photobooth-app keeps running); if models/services changed, the plugin disables itself at start with the reason on its card. |
+| other majors (e.g. 8.x, 10.x) / not detectable | Refused by pip (`ResolutionImpossible`, verified with 8.7.0) | If photobooth-app is changed to another major after installing: `InertPlugin` is registered (no hooks). Plugin state on disk is untouched. |
 
 The policy lives in one place in code (`VERIFIED_VERSIONS` / `SUPPORTED_MAJORS` in `adapters/adapter_factory.py`) and
 is mirrored by the wheel dependency in `pyproject.toml`; a unit test fails if they disagree. To verify a new version
@@ -24,6 +25,7 @@ with the reason shown in the Admin Center dashboard.
 
 | Topic | Finding (file) |
 |---|---|
+| Hook signatures across 9.x | Same hooks and arguments in 9.0.0–9.2.2 except `get_share_links`: `revision` exists only since 9.2.1. pluggy rejects an implementation that requires an argument the spec lacks (registration error stops photobooth-app), so the plugin omits `revision`. |
 | Plugin discovery | `plugins/__init__.py`: `ENTRY_POINT_GROUP = "photobooth11"`; every entry point value in that group is imported with `importlib.import_module`, then every package in `./plugins/` (appended to `sys.path`) as `<name>.<name>`. For each module, `<last name part>.title().replace("_", "")` is instantiated (only `AttributeError` is caught: plugin skipped) and registered with pluggy under the module name. A duplicate name makes pluggy raise and photobooth-app stops (handled, D22). Verified against the installed 9.2.2 package and by the package lifecycle test. |
 | Lifecycle | `PluginManagerService.__init__` calls `init`; `start`/`stop` are called from the container. The plugin manager starts **before** the media collection service, and `container.reload()` (after config changes) calls `stop` then `start` again. |
 | Config | Plugins expose `self._config` (a `BaseConfig`); `list_configurable_plugins()` shows it in the Admin Center; JSON stored in `config/plugin_<name>.json` with secrets in plain text (plugin restricts the file to 0600). |
@@ -44,12 +46,12 @@ with the reason shown in the Admin Center dashboard.
 
 | Topic | Finding |
 |---|---|
-| `pipx inject` | Installs into the existing venv; fails cleanly if the venv does not exist; with `--no-index --find-links` and an unsatisfied `photobooth-app==` pin it fails with `ResolutionImpossible` and changes nothing. |
+| `pipx inject` | Installs into the existing venv; fails cleanly if the venv does not exist; with `--no-index --find-links` and an unsatisfied photobooth-app requirement (other major) it fails with `ResolutionImpossible` and changes nothing. |
 | Extra indexes | With `--index-url` and an extra index from `/etc/pip.conf` (Raspberry Pi OS: piwheels), pip replaces photobooth-app to satisfy the pin. Hence `--no-index` (D18). |
 | `pipx inject --force … --upgrade` / `==X.Y.Z` | Upgrades / downgrades only the plugin. |
 | `pipx uninject` | Also uninstalls dependencies, i.e. photobooth-app. Use `--leave-deps` (D19). |
 | `pipx reinstall photobooth-app` | Reinstalls photobooth-app from its original spec and re-injects the plugin with the recorded spec and pip args. |
-| `pipx install --force photobooth-app==9.2.2` | Restores photobooth-app and keeps injected packages. |
+| `pipx install --force photobooth-app==<version>` | Restores photobooth-app and keeps injected packages. |
 
 ## Known limitations (cannot be fully solved from a plugin without patching upstream)
 

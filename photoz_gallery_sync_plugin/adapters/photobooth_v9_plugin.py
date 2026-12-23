@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 import os
 from pathlib import Path
@@ -25,6 +26,29 @@ from .single_instance import claim_single_instance
 logger = logging.getLogger(__name__)
 
 STATE_DIR = Path("photoz-gallery-sync")  # relative to photobooth-app's working directory (~/photobooth-data)
+
+
+def hookimpl_mismatches() -> list[str]:
+    """Hook implementations whose arguments the installed photobooth-app does not provide.
+
+    pluggy raises on such a mismatch while photobooth-app registers plugins, which would stop the whole application,
+    so the factory checks this first and registers the inert plugin instead.
+    """
+    from photobooth.plugins import pm  # already initialized with all hookspecs when plugins are imported
+
+    problems = []
+    for name, member in vars(PhotozGallerySyncV9).items():
+        if not callable(member) or not hasattr(member, "photobooth-app_impl"):
+            continue
+        caller = getattr(pm.hook, name, None)
+        if caller is None or caller.spec is None:
+            continue  # unknown hooks are allowed by pluggy and never called
+        params = inspect.signature(member).parameters.values()
+        required = {p.name for p in params if p.name != "self" and p.default is inspect.Parameter.empty}
+        missing = required - set(caller.spec.argnames)
+        if missing:
+            problems.append(f"{name} needs {sorted(missing)} which photobooth-app does not provide")
+    return problems
 
 
 def _other_copies(own: object) -> list[str]:
@@ -83,8 +107,8 @@ class PhotozGallerySyncV9(BasePlugin[PhotozGallerySyncConfig]):
 
         version = detect_photobooth_version()
         support = classify_version(version)
-        if support is VersionSupport.UNSUPPORTED or (support is VersionSupport.UNVERIFIED and not cfg.advanced.allow_unverified_photobooth_version):
-            self._status = f"disabled: photobooth-app {version} is {support.value} for this plugin"
+        if support is VersionSupport.UNSUPPORTED:
+            self._status = f"disabled: photobooth-app {version} is not a supported major version for this plugin"
             logger.error(f"photoz-gallery-sync {self._status}")
             return
 
@@ -104,7 +128,8 @@ class PhotozGallerySyncV9(BasePlugin[PhotozGallerySyncConfig]):
             state_dir=state_dir,
             sync_interval_s=float(cfg.connection.sync_interval_seconds),
             # never delete locally when compatibility is uncertain
-            retention_enabled=cfg.retention.enabled and support is VersionSupport.VERIFIED,
+            retention_enabled=cfg.retention.enabled
+            and (support is VersionSupport.VERIFIED or cfg.advanced.allow_retention_on_untested_photobooth_version),
             retention_dry_run=cfg.retention.dry_run,
             retention_grace_hours=cfg.retention.grace_period_hours,
             min_free_space_gib=cfg.retention.min_free_space_gib,
@@ -133,6 +158,11 @@ class PhotozGallerySyncV9(BasePlugin[PhotozGallerySyncConfig]):
         self._status = f"running (photobooth-app {version}, {support.value})"
         logger.info(f"photoz-gallery-sync {self._status}")
         self._warnings = adapter.configuration_warnings()
+        if support is VersionSupport.UNVERIFIED:
+            self._warnings.append(
+                f"photobooth-app {version} has not been tested with this plugin; synchronization runs, automatic local "
+                "retention stays off unless Advanced > allow retention on untested photobooth-app version is enabled"
+            )
         for warning in self._warnings:
             logger.warning(f"photoz-gallery-sync: {warning}")
 
@@ -173,8 +203,9 @@ class PhotozGallerySyncV9(BasePlugin[PhotozGallerySyncConfig]):
         if engine:
             engine.on_files_deleted(files)
 
+    # ``revision`` is omitted on purpose: photobooth-app 9.0.0-9.2.0 do not pass it and pluggy rejects extra arguments
     @hookimpl
-    def get_share_links(self, filepath_local: Path, identifier: UUID, revision: int) -> list[str]:
+    def get_share_links(self, filepath_local: Path, identifier: UUID) -> list[str]:
         engine = self._engine
         return engine.share_links(identifier) if engine else []
 

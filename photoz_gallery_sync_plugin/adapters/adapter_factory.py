@@ -10,15 +10,16 @@ from .photobooth_adapter import PhotoboothAdapter
 
 logger = logging.getLogger(__name__)
 
-# Single source of the photobooth-app compatibility policy. The wheel's dependency in pyproject.toml
-# (``photobooth-app==9.2.2``) must allow exactly these versions; tests/test_adapters.py enforces that.
+# Single source of the photobooth-app compatibility policy.
+# SUPPORTED_MAJORS: installable and running (wheel dependency ``photobooth-app>=9,<10``; tests/test_adapters.py keeps them in sync).
+# VERIFIED_VERSIONS: tested releases; on other releases of a supported major, sync runs but automatic retention is off by default.
 VERIFIED_VERSIONS = frozenset({"9.2.2"})
 SUPPORTED_MAJORS = frozenset({9})
 
 
 class VersionSupport(Enum):
     VERIFIED = "verified"
-    UNVERIFIED = "unverified"  # supported major version, not yet verified: disabled unless explicitly allowed
+    UNVERIFIED = "unverified"  # supported major version, not specifically tested: runs, retention off by default
     UNSUPPORTED = "unsupported"
 
 
@@ -58,9 +59,12 @@ class PhotoboothAdapterFactory:
         """Plugin class registered with photobooth-app's plugin manager for this version."""
         if major_of(ver) == 9:
             try:
-                from .photobooth_v9_plugin import PhotozGallerySyncV9
+                from .photobooth_v9_plugin import PhotozGallerySyncV9, hookimpl_mismatches
 
-                return PhotozGallerySyncV9
+                mismatches = hookimpl_mismatches()
+                if not mismatches:
+                    return PhotozGallerySyncV9
+                logger.error(f"photoz-gallery-sync: photobooth-app {ver} hooks changed ({'; '.join(mismatches)}); plugin disabled")
             except Exception as exc:  # never break photobooth-app startup
                 logger.error(f"photoz-gallery-sync: v9 integration could not be loaded ({exc}); plugin disabled")
         else:

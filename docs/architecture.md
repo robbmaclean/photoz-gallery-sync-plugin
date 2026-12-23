@@ -32,7 +32,7 @@ Raspberry Pi: photobooth-app 9.2.2 in its pipx venv (systemd user service, cwd ~
 ## Packaging and distribution
 
 - Pure-Python wheel `photoz_gallery_sync_plugin-<version>-py3-none-any.whl` (hatchling), dependency
-  `photobooth-app==9.2.2`, no other runtime dependencies. Built and tested in Docker (`docs/development.md`).
+  `photobooth-app>=9,<10` (major version only, D23), no other runtime dependencies. Built and tested in Docker (`docs/development.md`).
 - Installed with `pipx inject` into photobooth-app's existing venv from the static index
   `https://packages.robbmaclean.com/python/simple/` using `--isolated --no-index --find-links=<project page>` so
   pip can neither consult other indexes nor change photobooth-app (D18). Uninstall uses `--leave-deps` (D19).

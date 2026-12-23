@@ -57,7 +57,7 @@ such as `share.check_link_connection`, but never changes them.
 
 ### D13 — Unverified 9.x versions
 Only versions in `VERIFIED_VERSIONS` run by default. Other 9.x releases require
-`advanced.allow_unverified_photobooth_version`. Other majors get the inert plugin (no hooks).
+`advanced.allow_unverified_photobooth_version`. Other majors get the inert plugin (no hooks). *Superseded by D23.*
 
 ### D14 — Identify plugin-initiated deletions by in-flight identifier
 upstream calls the deletion hook synchronously inside `delete_item`, so the plugin marks an identifier as
@@ -88,12 +88,12 @@ Raspberry Pi OS configures an extra index (piwheels) in `/etc/pip.conf`. We repr
 the plugin's pin. `--no-index` disables every index from command line, config and environment; `--isolated` ignores
 `PIP_*` variables and user config; `--find-links` points at our project page only. The plugin's only dependency is
 photobooth-app, which is never available from that page, so pip can only succeed when the installed photobooth-app
-already satisfies the pin and can never modify photobooth-app or its dependencies. Exact pin
-`photobooth-app==9.2.2` per the addendum; broadened only after testing.
+already satisfies the requirement and can never modify photobooth-app or its dependencies. (The requirement was
+first an exact pin and is now the major version, D23.)
 
 ### D19 — `pipx uninject --leave-deps`
 pipx 1.7 `uninject` also removes the injected package's dependencies, which here is photobooth-app itself (verified).
-The documented uninstall therefore always uses `--leave-deps`. Recovery: `pipx install --force photobooth-app==9.2.2`
+The documented uninstall therefore always uses `--leave-deps`. Recovery: `pipx install --force photobooth-app==<previous version>`
 (verified to keep injected packages).
 
 ### D20 — Static index published over SSH with a manifest
@@ -114,3 +114,16 @@ photobooth-app registers entry-point plugins and then `./plugins/` packages; a s
 twice and pluggy would raise, stopping photobooth-app. The plugin's constructor raises `AttributeError` on a second
 instantiation, which photobooth-app treats as "broken plugin, skipped". Copies under other names (legacy
 `photoz_gallery_sync`) are detected at `start` and the plugin disables itself with a clear status.
+
+### D23 — Require only the photobooth-app major version
+Owner requirement: installation must succeed on any release of the supported major. The wheel declares
+`photobooth-app>=9,<10` (mirrors `SUPPORTED_MAJORS`). All 9.x releases on PyPI (9.0.0, 9.1.0, 9.2.0, 9.2.1, 9.2.2) were
+installed with the built wheel and the plugin registered and started on each. Releases not in `VERIFIED_VERSIONS`
+run with a dashboard warning; automatic retention (the only destructive feature) stays off on them unless
+`advanced.allow_retention_on_untested_photobooth_version` is enabled, keeping the plan's rule against automatic
+deletion when compatibility is uncertain. This replaced `allow_unverified_photobooth_version` (old config key is ignored).
+Two safeguards make this safe: hook implementations use only arguments all 9.x releases provide (`get_share_links`
+gained `revision` only in 9.2.1 and the plugin does not need it), and `hookimpl_mismatches()` checks the plugin's hook
+signatures against the running photobooth-app before registration, registering the inert plugin on a mismatch,
+because pluggy would otherwise raise during registration and stop photobooth-app. The adapter's
+`compatibility_problems()` still checks database models and services at start.

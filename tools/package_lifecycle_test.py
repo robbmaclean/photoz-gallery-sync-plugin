@@ -2,7 +2,8 @@
 
 Runs the exact operator commands documented in README.md against a photobooth-app installed with pipx:
 install, native plugin discovery, upgrade, install a specific version (rollback), uninstall, a pipx environment
-rebuild, refusal on a missing or incompatible photobooth-app, and no changes to photobooth-app or its
+rebuild, any release of the supported photobooth-app major, refusal on a missing photobooth-app or another major,
+and no changes to photobooth-app or its
 dependencies. Raspberry Pi OS ships /etc/pip.conf with an extra index (piwheels); the test adds an equivalent
 extra index so the commands are proven not to pull photobooth-app from another index.
 
@@ -32,7 +33,8 @@ REPO = Path(__file__).resolve().parents[1]
 PROJECT = "photoz-gallery-sync-plugin"
 PHOTOBOOTH = "photobooth-app"
 PHOTOBOOTH_VERIFIED = "9.2.2"
-PHOTOBOOTH_OTHER = "9.2.1"  # a real, different 9.x release used to prove incompatibility handling
+PHOTOBOOTH_OTHER = "9.2.1"  # a real, different release of the supported major: must install and run
+PHOTOBOOTH_WRONG_MAJOR = "8.7.0"  # a real release of another major: must be refused
 
 
 class Lifecycle:
@@ -54,8 +56,8 @@ class Lifecycle:
     def install(self, env=None) -> subprocess.CompletedProcess:
         return self.pipx("inject", PHOTOBOOTH, PROJECT, f"--pip-args={self.pip_args}", check=False, env=env)
 
-    def upgrade(self) -> subprocess.CompletedProcess:
-        return self.pipx("inject", "--force", PHOTOBOOTH, PROJECT, f"--pip-args={self.pip_args} --upgrade", check=False)
+    def upgrade(self, env=None) -> subprocess.CompletedProcess:
+        return self.pipx("inject", "--force", PHOTOBOOTH, PROJECT, f"--pip-args={self.pip_args} --upgrade", check=False, env=env)
 
     def install_version(self, version: str) -> subprocess.CompletedProcess:
         return self.pipx("inject", "--force", PHOTOBOOTH, f"{PROJECT}=={version}", f"--pip-args={self.pip_args}", check=False)
@@ -170,17 +172,24 @@ def full_lifecycle(lc: Lifecycle, v1: str, v2: str, release_v2) -> None:
     expect(lc.freeze() == baseline, "uninstall restores the original environment (photobooth-app kept)")
     expect(state.is_file(), "plugin state is preserved after uninstall")
 
+    # any release of the supported major installs and runs; nothing about photobooth-app changes, even with extra indexes
+    hostile = dict(lc.env, PIP_EXTRA_INDEX_URL="https://pypi.org/simple", PIP_INDEX_URL="https://pypi.org/simple")
     lc.pipx("runpip", PHOTOBOOTH, "install", "--no-deps", f"{PHOTOBOOTH}=={PHOTOBOOTH_OTHER}")
     before = lc.freeze()
-    hostile = dict(lc.env, PIP_EXTRA_INDEX_URL="https://pypi.org/simple", PIP_INDEX_URL="https://pypi.org/simple")
-    expect(lc.install(env=hostile).returncode != 0, f"install fails on incompatible photobooth-app {PHOTOBOOTH_OTHER} despite extra indexes")
-    expect(lc.freeze() == before, f"photobooth-app {PHOTOBOOTH_OTHER} and its dependencies are left unchanged")
-
-    # photobooth-app upgraded/downgraded independently after the plugin was installed: runtime check must disable it safely
-    lc.pipx("runpip", PHOTOBOOTH, "install", "--no-deps", *lc.pip_args.split(), f"{PROJECT}=={v1}")
+    expect(lc.install(env=hostile).returncode == 0, f"install succeeds on photobooth-app {PHOTOBOOTH_OTHER} (same major) despite extra indexes")
+    after = lc.freeze()
+    expect(set(after) - set(before) == {PROJECT} and all(after[k] == v for k, v in before.items()), f"photobooth-app {PHOTOBOOTH_OTHER} is kept")
+    expect(lc.upgrade(env=hostile).returncode == 0 and lc.freeze()[PHOTOBOOTH] == PHOTOBOOTH_OTHER, "upgrade keeps photobooth-app unchanged")
     report = lc.inspect(start=True)
-    expect(report["registered"] and "unverified" in str(report["status"]), "plugin disables itself on an unverified photobooth-app at runtime")
-    expect(state.is_file(), "plugin state is kept while disabled")
+    expect(str(report["status"]).startswith(f"running (photobooth-app {PHOTOBOOTH_OTHER}, unverified"), "plugin runs on an untested 9.x release")
+    expect(lc.uninstall().returncode == 0 and lc.freeze() == before, "uninstall restores the environment")
+
+    # a different major version is refused before anything changes
+    lc.pipx("runpip", PHOTOBOOTH, "install", "--no-deps", f"{PHOTOBOOTH}=={PHOTOBOOTH_WRONG_MAJOR}")
+    before = lc.freeze()
+    expect(lc.install(env=hostile).returncode != 0, f"install fails on photobooth-app {PHOTOBOOTH_WRONG_MAJOR} (other major) despite extra indexes")
+    expect(lc.freeze() == before, f"photobooth-app {PHOTOBOOTH_WRONG_MAJOR} and its dependencies are left unchanged")
+    expect(state.is_file(), "plugin state is still preserved")
 
 
 def quick_check(lc: Lifecycle, version: str) -> None:

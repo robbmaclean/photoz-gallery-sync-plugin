@@ -192,3 +192,20 @@ def test_end_to_end_with_real_hooks(app):
     stats = app.pm.hook.get_stats()
     assert any(s and s.name == "Photoz Gallery Sync" for s in stats)
     plugin.stop()
+
+
+def test_changed_hook_signature_registers_inert_plugin_instead_of_crashing(app, monkeypatch):
+    from photoz_gallery_sync_plugin.adapters import photobooth_v9_plugin
+    from photoz_gallery_sync_plugin.adapters.adapter_factory import PhotoboothAdapterFactory
+    from photoz_gallery_sync_plugin.adapters.inert_plugin import InertPlugin
+
+    assert photobooth_v9_plugin.hookimpl_mismatches() == []
+    assert PhotoboothAdapterFactory.plugin_class("9.2.2") is photobooth_v9_plugin.PhotozGallerySyncV9
+
+    def collection_files_updated(self, files, argument_a_future_release_removed):
+        pass
+
+    collection_files_updated.__dict__.update(photobooth_v9_plugin.PhotozGallerySyncV9.collection_files_updated.__dict__)
+    monkeypatch.setattr(photobooth_v9_plugin.PhotozGallerySyncV9, "collection_files_updated", collection_files_updated)
+    assert photobooth_v9_plugin.hookimpl_mismatches()
+    assert PhotoboothAdapterFactory.plugin_class("9.9.9") is InertPlugin

@@ -46,11 +46,12 @@ def test_package_dependency_matches_verified_versions():
     import tomllib
     from pathlib import Path
 
-    from photoz_gallery_sync_plugin.adapters.adapter_factory import VERIFIED_VERSIONS
+    from photoz_gallery_sync_plugin.adapters.adapter_factory import SUPPORTED_MAJORS, VERIFIED_VERSIONS
 
     project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())["project"]
     pins = [d for d in project["dependencies"] if d.startswith("photobooth-app")]
-    assert pins == [f"photobooth-app=={v}" for v in sorted(VERIFIED_VERSIONS)], "keep pyproject pin and VERIFIED_VERSIONS in sync"
+    assert pins == [f"photobooth-app>={m},<{m + 1}" for m in sorted(SUPPORTED_MAJORS)], "keep pyproject dependency and SUPPORTED_MAJORS in sync"
+    assert all(int(v.split(".")[0]) in SUPPORTED_MAJORS for v in VERIFIED_VERSIONS)
     assert project["entry-points"]["photobooth11"] == {"photoz_gallery_sync_plugin": "photoz_gallery_sync_plugin.photoz_gallery_sync_plugin"}
 
 

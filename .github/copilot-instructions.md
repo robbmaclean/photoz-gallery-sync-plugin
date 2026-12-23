@@ -44,9 +44,12 @@ and `docs/status.md` before making changes. Requirements: `docs/original-develop
 
 - Distribution: a standard wheel built with hatchling from `pyproject.toml`, discovered natively through
   photobooth-app v9's entry point group **`photobooth11`** (verified in 9.2.2; not `photobooth.plugins`).
-- The wheel declares `photobooth-app==9.2.2`. Compatibility policy is centralized in `VERIFIED_VERSIONS` /
-  `SUPPORTED_MAJORS` (`adapters/adapter_factory.py`) and mirrored by that pin (a test keeps them in sync).
-  Broaden only after the full test suite and the Raspberry Pi checklist pass.
+- The wheel declares only the photobooth-app **major** version: `photobooth-app>=9,<10` (owner requirement; do not
+  pin more narrowly unless absolutely necessary). It mirrors `SUPPORTED_MAJORS` in `adapters/adapter_factory.py` (a test
+  keeps them in sync). `VERIFIED_VERSIONS` lists tested releases; other releases of the major run with a warning and
+  retention off by default. Hook implementations must only use arguments every release of the major provides
+  (e.g. `get_share_links` has no `revision` before 9.2.1); `hookimpl_mismatches()` registers the inert plugin
+  instead of letting pluggy crash photobooth-app.
 - Operators use native pipx commands only (no custom installers), into photobooth-app's existing pipx venv:
   `pipx inject … --pip-args="--isolated --no-index --find-links=<project page>"`; uninstall with
   `pipx uninject --leave-deps …`. These commands must never upgrade/downgrade photobooth-app or change its

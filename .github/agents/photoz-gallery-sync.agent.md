@@ -48,6 +48,8 @@ photobooth-app's existing environment.
 - Keep changes small and conventional; prefer the standard library.
 - Add focused tests for new behavior, including failure paths, in the existing test files. Run `test` and `lint`;
   run `build` + `package-test` for anything affecting packaging, installation or discovery.
+- Installation requires only the photobooth-app major version (`photobooth-app>=9,<10`); do not pin more narrowly
+  unless absolutely necessary. Hook signatures must work on every release of the major.
 - To support a new photobooth-app version follow `docs/development.md#changing-supported-photobooth-app-versions`.
 - If a guarantee cannot be met from a plugin, document the limitation and the narrowest upstream fix in
   `docs/compatibility.md` instead of adding fragile monkey-patching; discuss before patching anything.
