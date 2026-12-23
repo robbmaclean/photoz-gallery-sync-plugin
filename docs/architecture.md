@@ -3,29 +3,43 @@
 ## Overview
 
 ```
-photobooth-app (v9.2.2, pipx, systemd user service, cwd ~/photobooth-data)
- └─ plugins/photoz_gallery_sync/            ← this repo's package, discovered by photobooth-app
-     photoz_gallery_sync.py                 entry: PhotozGallerySync = factory.plugin_class(version)
+Raspberry Pi: photobooth-app 9.2.2 in its pipx venv (systemd user service, cwd ~/photobooth-data)
+ └─ site-packages/photoz_gallery_sync_plugin/   ← this repo's wheel, injected with pipx
+     (entry point group "photobooth11" → photoz_gallery_sync_plugin.photoz_gallery_sync_plugin)
+     photoz_gallery_sync_plugin.py          entry: PhotozGallerySyncPlugin = factory.plugin_class(version)
      adapters/                              ── everything photobooth-app-version specific ──
        photobooth_adapter.py                PhotoboothAdapter (ABC, version independent)
-       adapter_factory.py                   version detection + selection (PhotoboothAdapterFactory)
+       adapter_factory.py                   version detection + selection, compatibility policy (VERIFIED_VERSIONS)
        photobooth_v9_adapter.py             PhotoboothV9Adapter: DB/model queries, delete, cache, state
        photobooth_v9_plugin.py              pluggy hookimpls + Admin Center stats (thin, delegates)
        photobooth_v9_config.py              Admin Center config (pydantic BaseConfig)
        inert_plugin.py                      registered on unsupported versions (no hooks)
+       single_instance.py                   rejects a second registration (duplicate ./plugins/ copy)
      core/                                  ── version independent, no photobooth imports ──
        engine.py                            SyncEngine: hook handlers + background worker
-       store.py                             durable SQLite state (queue, tombstones, tokens, cursor)
+       store.py                             durable SQLite state + versioned schema migrations
        snapshots.py                         immutable file snapshots (crash-safe)
        api_client.py                        HTTPS client for the gallery API v1
        retention.py                         local retention planning
        tokens.py / clock.py / settings.py / models.py / util.py
 
-~/photobooth-data/photoz-gallery-sync/      plugin-owned state (0700)
+~/photobooth-data/photoz-gallery-sync/      plugin-owned state (0700), never touched by pipx
     state.sqlite                            WAL, synchronous=FULL (0600)
     snapshots/                              immutable copies awaiting upload
 ~/photobooth-data/config/plugin_photoz_gallery_sync.json   Admin Center config incl. device token (0600)
 ```
+
+## Packaging and distribution
+
+- Pure-Python wheel `photoz_gallery_sync_plugin-<version>-py3-none-any.whl` (hatchling), dependency
+  `photobooth-app==9.2.2`, no other runtime dependencies. Built and tested in Docker (`docs/development.md`).
+- Installed with `pipx inject` into photobooth-app's existing venv from the static index
+  `https://packages.robbmaclean.com/python/simple/` using `--isolated --no-index --find-links=<project page>` so
+  pip can neither consult other indexes nor change photobooth-app (D18). Uninstall uses `--leave-deps` (D19).
+- photobooth-app discovers it through the `photobooth11` entry point; the entry module imports only
+  version-independent code, so a changed photobooth-app cannot break discovery.
+- Releases: tag `vX.Y.Z` → GitHub Actions builds and tests once, attaches the wheel to the GitHub Release and
+  publishes the same file to the static index over SSH (`tools/publish_python_index.py`, D20).
 
 ## Data flow
 
@@ -63,7 +77,7 @@ photobooth-app (v9.2.2, pipx, systemd user service, cwd ~/photobooth-data)
 | `files` | upload queue + archive ledger: one row per processed revision / original content, status `pending`/`archived`/`conflict`/`rejected`/`lost`/`cancelled`, archive sequence and time |
 | `share_tokens` | raw token (local only), hash, created time + clock trust, registration status (`unregistered`/`registered`/`revoked`/`rejected`, last two terminal) |
 | `deletions` | every deletion intent with `origin` (`kiosk`/`gallery`/`retention`), `scope`, local and remote status. Tombstones = kiosk/gallery origins |
-| `meta` | deletion feed cursor, archive sequence counter, schema version |
+| `meta` | deletion feed cursor, archive sequence counter, `schema_version` and `min_reader_version` (D17) |
 | `events` | event info returned by upload acknowledgments |
 | `revision_gaps` | revisions that could not be preserved (`overlapping_edit`, `not_observed`) |
 

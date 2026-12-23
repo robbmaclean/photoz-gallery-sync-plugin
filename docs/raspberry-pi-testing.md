@@ -1,7 +1,8 @@
-# Raspberry Pi integration testing and switching from Rclone
+# Raspberry Pi integration testing
 
 Run this checklist on the real kiosk against a **staging** gallery before using the production gallery.
-Automated tests cover the logic (`pytest`); this checklist covers the hardware, the real UI and real networking.
+Automated tests (Docker/CI) cover the logic, the real photobooth-app 9.2.2 code and the pipx package lifecycle;
+this checklist covers what needs the physical booth: camera, touchscreen UI, real networking, power loss, NTP and the real gallery.
 
 Useful commands:
 
@@ -18,7 +19,7 @@ warnings and retention mode.
 
 ## Preparation
 
-1. Install the plugin (see README) and configure it with the **staging** gallery URL, device ID and token.
+1. Install the plugin with the README install command and configure it with the **staging** gallery URL, device ID and token.
 2. Admin Center → Share: disable **check link connection** (otherwise QR codes are hidden offline; the
    plugin dashboard shows a warning while it is enabled).
 3. Leave the Rclone synchronizer as it is for now, but make sure it does not point at the gallery's storage.
@@ -48,16 +49,10 @@ warnings and retention mode.
 | 18 | Retention | Disable dry run. | Only archived, older jobs removed locally (newest job kept); nothing deleted in gallery. |
 | 19 | Disk pressure | Set min free space above current free space. | Archived jobs removed oldest-first; unarchived kept; "storage alert" if nothing is eligible. |
 | 20 | Unsupported version | (Optional, test machine) install another photobooth-app version. | Plugin logs that it is disabled; photo booth works normally. |
+| 21 | Package install | Run the README install command on the Pi. | Succeeds without sudo; `pipx runpip photobooth-app list` shows only the plugin added; dashboard card appears after restart. |
+| 22 | Admin Center | Open the plugin configuration. | Settings appear as documented; the token is masked; note the exact menu label in the README. |
+| 23 | Upgrade / rollback | Publish (or use) two versions; run the upgrade, then the specific-version command. | Each works; pending queue and share tokens survive; QR codes stay identical. |
+| 24 | Uninstall | Run the README uninstall command (with `--leave-deps`), restart. | photobooth-app runs normally; `~/photobooth-data/photoz-gallery-sync/` is still there. |
+| 25 | Offline repository | Disconnect the network after installing; restart and take photos. | No dependency on packages.robbmaclean.com at runtime. |
 
-## Switching from Rclone
-
-1. Complete the checklist against staging.
-2. Reconfigure the plugin with the production gallery URL, production device ID and token.
-3. In the Rclone synchronizer plugin: disable **immediate sync**, **regular sync** and **share links** for
-   every remote that targets the gallery (or disable the synchronizer plugin entirely). This avoids two
-   systems writing to — or deleting from — the production archive and avoids two QR codes.
-4. Restart: `systemctl --user restart photobooth-app`.
-5. Take a test photo and confirm it appears in the production gallery.
-
-Rollback: disable Photoz Gallery Sync in the Admin Center (or uninstall it) and re-enable the Rclone
-synchronizer. Plugin state is kept, so re-enabling later resumes where it stopped.
+When everything passes, follow [migration-from-rclone.md](migration-from-rclone.md).

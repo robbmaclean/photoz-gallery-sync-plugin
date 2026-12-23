@@ -1,50 +1,86 @@
 # Copilot instructions — photoz-gallery-sync-plugin
 
-photobooth-app plugin (Python) that archives kiosk media to the Photoz gallery over HTTPS. Read
-`docs/architecture.md`, `docs/compatibility.md` and `docs/status.md` before making changes; the original
-requirements are in `docs/original-development-plan.md`.
+photobooth-app plugin (Python wheel) that archives kiosk media to the Photoz gallery over HTTPS.
+`README.md` is the primary entry point. Read `docs/architecture.md`, `docs/compatibility.md`, `docs/development.md`
+and `docs/status.md` before making changes. Requirements: `docs/original-development-plan.md` and
+`docs/development-plan-addendum-1-packaging.md` (packaging, Docker, distribution, documentation).
+
+## Repository identity
+
+- Project, repository, wheel and package index name: **photoz-gallery-sync-plugin** (with a *z*; the addendum's
+  `photos-...` spelling was overruled by the owner). Import package: `photoz_gallery_sync_plugin`.
+- GitHub owner: **`robbmaclean`** (`https://github.com/robbmaclean/photoz-gallery-sync-plugin`). **Never use the
+  account `robbmacleanhsi` anywhere in this repository** (URLs, badges, docs, config, commit metadata examples).
+- Commits use the repo-local identity `Robb MacLean <robb@robbmaclean.com>`. Never use the owner's work email here.
 
 ## Permanent architectural rules
 
 - **Offline operation is mandatory.** No network request may be a prerequisite for capturing, processing,
   editing, storing, QR generation, filter revision preservation or intentional local deletion. Network work
-  happens only on the background worker (`core/engine.py`), never in hook handlers.
+  happens only on the background worker (`core/engine.py`), never in hook handlers. The package repository is
+  needed only to install/upgrade.
 - Hook handlers must be fast, local-only and must never raise into photobooth-app.
 - Never silently discard unarchived media. Never treat network errors or missing rows/files as archival or
   deletion confirmation. Archival requires a matching acknowledgment (identifier, role, revision, sha256).
 - Never upload media covered by a tombstone again; revoked/rejected share tokens are terminal.
-- Automatic retention must never create remote tombstones and stays disabled + dry-run by default.
+- Automatic retention must never create remote tombstones, stays disabled + dry-run by default and is never active
+  when photobooth-app compatibility is uncertain.
 - Do not modify photobooth-app's installed source, do not fork it, and do not write to its database.
   Read-only SQLAlchemy model queries are allowed in the adapter; deletions go through `MediacollectionService`.
-- All photobooth-app version-specific code lives in `photoz_gallery_sync/adapters/` behind
-  `PhotoboothAdapter`. `photoz_gallery_sync/core/` must not import `photobooth`. No version conditionals elsewhere.
-- Import upstream modules lazily inside adapter methods (`photobooth.container` is not importable while plugins load).
+- All photobooth-app version-specific code lives in `photoz_gallery_sync_plugin/adapters/` behind
+  `PhotoboothAdapter`. `photoz_gallery_sync_plugin/core/` must not import `photobooth`. No version conditionals elsewhere.
+- The entry module and `adapters/adapter_factory.py` import no photobooth code at module level; upstream modules are
+  imported lazily (`photobooth.container` is not importable while plugins load).
 - Prefer the standard library and packages photobooth-app already depends on (`requests`, `pydantic`,
-  `SQLAlchemy`, `pluggy`). No Docker, extra services or servers on the Pi.
-- Never log or commit device tokens, raw share tokens, event PINs or event photos.
+  `SQLAlchemy`, `pluggy`). No new runtime dependencies; the wheel must stay pure Python (`py3-none-any`).
+- Persistent state (`~/photobooth-data/photoz-gallery-sync/`, `config/plugin_photoz_gallery_sync.json`) lives outside
+  the package and must survive upgrades, rollbacks and uninstall. Schema changes need a migration in `core/store.py`
+  (bump `SCHEMA_VERSION`; raise `MIN_READER_VERSION` only for incompatible changes). Never reset the queue or
+  regenerate device credentials or share tokens on upgrade.
+- Never log or commit device tokens, raw share tokens, event PINs, deployment keys or event photos.
 - Keep it small, readable and conventional. Favor clear functions over frameworks/abstractions.
 
-## Conventions
+## Packaging, installation and releases
 
-- Package `photoz_gallery_sync`, entry module `photoz_gallery_sync.py` exposes `PhotozGallerySync`
-  (required by photobooth-app discovery). Relative imports inside the package.
-- UUIDs are stored/sent as canonical lowercase hyphenated strings (`core.util.normalize_uuid`).
-- Timestamps: UTC ISO 8601 with `Z` (`core.util.to_iso`). Time comes from the engine's `Clock`, never directly
-  from `datetime.now()` in the store, so tests can control it.
-- The gallery API contract is `docs/api-contract.md` + `docs/openapi.yaml`; keep `tests/mock_gallery.py`,
-  `core/api_client.py` and both docs consistent when changing it.
-- Line length 150; `ruff check .` and `ruff format --line-length 150 photoz_gallery_sync tests` must pass.
+- Distribution: a standard wheel built with hatchling from `pyproject.toml`, discovered natively through
+  photobooth-app v9's entry point group **`photobooth11`** (verified in 9.2.2; not `photobooth.plugins`).
+- The wheel declares `photobooth-app==9.2.2`. Compatibility policy is centralized in `VERIFIED_VERSIONS` /
+  `SUPPORTED_MAJORS` (`adapters/adapter_factory.py`) and mirrored by that pin (a test keeps them in sync).
+  Broaden only after the full test suite and the Raspberry Pi checklist pass.
+- Operators use native pipx commands only (no custom installers), into photobooth-app's existing pipx venv:
+  `pipx inject … --pip-args="--isolated --no-index --find-links=<project page>"`; uninstall with
+  `pipx uninject --leave-deps …`. These commands must never upgrade/downgrade photobooth-app or change its
+  dependencies; compatibility is validated by pip before anything changes. Never add unattended upgrades or
+  automatic restarts.
+- Stable releases: tag `vX.Y.Z` = `__version__` → GitHub Actions builds/tests once and distributes that exact
+  wheel via GitHub Releases and `https://packages.robbmaclean.com/python/simple/` (general-purpose package domain;
+  Python lives under `/python/` only). Published versions are immutable and never deleted.
+- Workflows: pin third-party actions to commit SHAs, least-privilege permissions, credentials only in the
+  `package-repository` environment, never exposed to pull requests.
 
-## Testing
+## Development
 
-- `python -m pytest` runs the fast suite (fakes in `tests/fakes.py`, real HTTP mock gallery).
-- With photobooth-app installed in the venv, `tests/test_photobooth_v9_integration.py` runs against the real
-  v9 code (discovery from `./plugins/`, real hooks, DB). Run it for any adapter change.
-- Every adapter must pass `tests/adapter_contract.py`.
-- Test failure paths (offline, auth, conflicts, crashes, restarts), not just success.
+- **Docker-based development is mandatory** (`docker compose run --rm test|unit|integration|lint|format|build|package-test|shell|lock`).
+  Do not install Python or packages on the host. Docker is never used on the production Raspberry Pi.
+- Tests: `tests/fakes.py` + `tests/mock_gallery.py` (unit), the real photobooth-app 9.2.2 (integration, entry-point
+  discovery), `tools/package_lifecycle_test.py` (real pipx with the built wheel). Every adapter must pass
+  `tests/adapter_contract.py`. Test failure paths (offline, auth, conflicts, crashes, restarts, incompatible versions).
+- Conventions: relative imports inside the package; UUIDs as canonical lowercase strings (`core.util.normalize_uuid`);
+  UTC ISO 8601 timestamps with `Z` from the engine's `Clock` (never `datetime.now()` in the store); line length 150,
+  `ruff check` and `ruff format` must pass. Keep `tests/mock_gallery.py`, `core/api_client.py`,
+  `docs/api-contract.md` and `docs/openapi.yaml` consistent.
 
-## Keeping context current
+## Documentation maintenance
 
-When you change behavior, update in the same change: `docs/status.md` (done/remaining),
-`docs/decisions.md` (new non-obvious decisions), `docs/compatibility.md` (versions/upstream findings),
-the API contract docs, and this file or `.github/agents/photoz-gallery-sync.agent.md` if a rule changes.
+- `README.md` is maintained documentation, not a one-time deliverable. Its top sections (About, Raspberry Pi
+  installation and usage, Local development quick start, Publishing a release) hold the frequently needed commands.
+  Whenever development commands, install/upgrade/rollback/uninstall commands, package names, release procedures or
+  supported versions change, update the README **in the same change**.
+- Detailed documentation belongs in `docs/` (architecture, decisions, API contract, compatibility, development,
+  package repository setup, installation troubleshooting, recovery and rollback, migration from Rclone, Raspberry Pi
+  testing, status). Link it from the README instead of duplicating it.
+- Only document commands that were actually run; mark anything provisional or depending on unconfigured
+  infrastructure as such.
+- When behavior or rules change, also update `docs/status.md`, `docs/decisions.md`, `docs/compatibility.md`, the API
+  contract docs, this file and `.github/agents/photoz-gallery-sync.agent.md`. Record new requirement documents as
+  plan addenda in `docs/` while keeping the original plan.

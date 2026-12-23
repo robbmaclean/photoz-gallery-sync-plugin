@@ -2,10 +2,11 @@
 
 Short records of decisions that are not obvious from the code. Newest last.
 
-### D1 — Name and layout
-Project/repo: `photoz-gallery-sync-plugin`. photobooth-app v9 discovers user plugins as
-`./plugins/<pkg>/<pkg>.py` and instantiates `<pkg>.title().replace("_", "")`, so the Python package is
-`photoz_gallery_sync` and the class `PhotozGallerySync`. The entry module selects the implementation per version.
+### D1 — Name and layout (updated by D16)
+Project, repository and distribution: `photoz-gallery-sync-plugin` (GitHub owner `robbmaclean`). photobooth-app v9
+imports the module named by the entry point and instantiates `<module>.title().replace("_", "")`, so the import
+package and entry module are `photoz_gallery_sync_plugin` and the class `PhotozGallerySyncPlugin`. The entry module
+selects the implementation per photobooth-app version.
 
 ### D2 — Hook implementations live in the version-specific layer
 pluggy matches hook implementations by method/argument names, so hook signatures are version specific.
@@ -66,3 +67,50 @@ a guest deleting a photo while a retention operation is waiting must still produ
 ### D15 — Retention re-verifies content, not just revision numbers
 The filter router overwrites the processed file before committing the new revision, so revision equality
 alone cannot prove the local file is archived. Retention re-hashes the file right before each deletion.
+
+### D16 — Wheel + native entry point instead of a ./plugins/ directory install
+Addendum 1 asked for standard packaging. photobooth-app 9.2.2 loads installed plugins from the entry point group
+`photobooth11` (not `photobooth.plugins` as newer docs say), verified in the installed package. The import package
+was renamed from `photoz_gallery_sync` to `photoz_gallery_sync_plugin` to match the preferred name and so an old
+directory install can never shadow the installed package. The persisted config file name
+(`plugin_photoz_gallery_sync.json`) and state directory (`photoz-gallery-sync/`) were kept: they are data, not code.
+The name stays `photoz-...` (owner decision) although the addendum spells it `photos-...`.
+
+### D17 — State schema versioning with a reader floor
+`meta.schema_version` is the version that wrote the database; `meta.min_reader_version` is the oldest schema
+version that can still use it. Additive migrations keep the floor so rollbacks work; incompatible ones raise it and
+older releases refuse to open the state (`StateVersionError`) without modifying it. A SQLite backup is taken before
+each migration. The schema version is never lowered.
+
+### D18 — Install with `--isolated --no-index --find-links=<project page>`, not `--index-url`
+Raspberry Pi OS configures an extra index (piwheels) in `/etc/pip.conf`. We reproduced in the dev container that
+`pipx inject … --index-url <ours>` with such an extra index silently changes photobooth-app (9.2.1 → 9.2.2) to satisfy
+the plugin's pin. `--no-index` disables every index from command line, config and environment; `--isolated` ignores
+`PIP_*` variables and user config; `--find-links` points at our project page only. The plugin's only dependency is
+photobooth-app, which is never available from that page, so pip can only succeed when the installed photobooth-app
+already satisfies the pin and can never modify photobooth-app or its dependencies. Exact pin
+`photobooth-app==9.2.2` per the addendum; broadened only after testing.
+
+### D19 — `pipx uninject --leave-deps`
+pipx 1.7 `uninject` also removes the injected package's dependencies, which here is photobooth-app itself (verified).
+The documented uninstall therefore always uses `--leave-deps`. Recovery: `pipx install --force photobooth-app==9.2.2`
+(verified to keep injected packages).
+
+### D20 — Static index published over SSH with a manifest
+The DreamHost repository is static files under `<site>/python/`: per-project `releases/<project>/` (immutable wheels +
+`manifest.json`) and PEP 503 `simple/` pages with `#sha256=` and `data-requires-python`. The publisher takes a
+directory lock, uploads to a temporary name, verifies the hash on the server, links it into place without overwrite
+(`ln`), then rewrites manifest and indexes via atomic rename. The manifest (not HTML parsing) is the source for the
+index; a missing manifest with existing wheels stops publishing. Integrity beyond transport: SHA256SUMS on the
+GitHub Release and, for public repositories, GitHub build provenance attestations.
+
+### D21 — Docker for development only
+Development, tests, builds and CI run in a Debian Trixie container with Debian's Python 3.13 and pipx, matching the
+Pi. The production Pi never uses Docker. The package lifecycle test uses the real pipx and a locally served index
+created by the real publisher, so the operator commands in the README are exercised verbatim.
+
+### D22 — Duplicate registration
+photobooth-app registers entry-point plugins and then `./plugins/` packages; a same-named copy would be registered
+twice and pluggy would raise, stopping photobooth-app. The plugin's constructor raises `AttributeError` on a second
+instantiation, which photobooth-app treats as "broken plugin, skipped". Copies under other names (legacy
+`photoz_gallery_sync`) are detected at `start` and the plugin disables itself with a clear status.

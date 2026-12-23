@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-22 (plugin version 0.1.0).
+Last updated: 2026-12-22 (plugin version 0.1.0, unreleased).
 
 ## Done
 
@@ -8,7 +8,7 @@ Last updated: 2026-12-22 (plugin version 0.1.0).
 - [x] Upstream v9.2.2 source review ([compatibility.md](compatibility.md))
 - [x] Version-independent adapter interface, v9 adapter, factory, inert plugin for unsupported versions
 - [x] Admin Center configuration and dashboard stats
-- [x] Durable SQLite state, crash-safe immutable snapshots, startup recovery
+- [x] Durable SQLite state, crash-safe immutable snapshots, startup recovery, versioned schema migrations
 - [x] HTTPS API client, contract docs + OpenAPI, mock gallery for tests
 - [x] Upload queue: priorities, per-file backoff with jitter, global pause on network/auth/version errors,
       idempotent retries, archival acknowledgment verification
@@ -19,15 +19,26 @@ Last updated: 2026-12-22 (plugin version 0.1.0).
       resurrection protection, bulk clear treated as local-only
 - [x] Reconciliation of missed media/revisions and vanished items
 - [x] Retention (disabled + dry-run by default) incl. disk pressure, protections, remote double check,
-      cache and recycle cleanup, resumable operations
-- [x] Automated tests: acceptance criteria with fakes + real photobooth-app 9.2.2 integration test
+      cache and recycle cleanup, resumable operations; never active on unverified photobooth-app versions
+- [x] Addendum 1: wheel packaging with `photobooth11` entry point, exact photobooth-app pin, duplicate
+      registration guard, Docker dev environment, pipx lifecycle test, static index publisher,
+      CI and release workflows, README/docs restructure
+- [x] Automated tests: acceptance criteria with fakes, real photobooth-app 9.2.2 integration, publisher,
+      and real pipx package lifecycle (all passing in Docker on Windows x86-64)
 
-## Not done / next steps
+## Not yet verified / next steps
 
+- [ ] Create the GitHub repository `robbmaclean/photoz-gallery-sync-plugin`, push, and confirm CI passes
+      (the amd64 and emulated arm64 jobs have not run on GitHub yet)
+- [ ] One-time package repository setup ([package-repository-setup.md](package-repository-setup.md)) and first
+      release `v0.1.0`; the SSH publishing step and the post-publish verification have not run against DreamHost
 - [ ] Gallery implements API v1 including the plugin additions (`PUT /media/{id}/share-token`,
       `share_token_status`, `capture_time_source`, `token_created_at*`, `deletion` in 410 bodies)
 - [ ] Run [raspberry-pi-testing.md](raspberry-pi-testing.md) on the real kiosk against a staging gallery
+      (incl. install from the package repository and the Admin Center menu label)
 - [ ] Enable retention in dry-run on the kiosk, review logs, then enable for real
-- [ ] Switch production from Rclone to this plugin ([raspberry-pi-testing.md](raspberry-pi-testing.md#switching-from-rclone))
+- [ ] [Switch production from Rclone](migration-from-rclone.md)
+- [ ] Try the Docker workflow and the dev container on macOS
+- [ ] Choose a license
 - [ ] Optional: use `GET /events/{id}/settings` once event-specific kiosk features exist
 - [ ] Optional: propose upstream hooks that would close the limitations in [compatibility.md](compatibility.md)

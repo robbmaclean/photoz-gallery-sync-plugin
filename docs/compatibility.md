@@ -2,15 +2,19 @@
 
 ## Supported photobooth-app versions
 
-| Version | Status | How it is handled |
+| Version | Install (wheel dependency) | Runtime |
 |---|---|---|
-| 9.2.2 | **Verified** | Runs. Covered by `tests/test_photobooth_v9_integration.py` against the real package. |
-| other 9.x | Unverified | Disabled unless `advanced.allow_unverified_photobooth_version` is enabled. Compatibility checks still run. |
-| other majors / not detectable | Unsupported | `InertPlugin` is registered (no hooks). Plugin state on disk is untouched. |
+| 9.2.2 | **Allowed** (`photobooth-app==9.2.2`) | **Verified**: runs. Covered by integration and package lifecycle tests against the real package. |
+| other 9.x | Refused by pip (`ResolutionImpossible`) | If photobooth-app is changed after installing the plugin: disabled unless `advanced.allow_unverified_photobooth_version` is on; retention is never active. Compatibility checks still run. Verified for 9.2.1 by the package test. |
+| other majors / not detectable | Refused by pip | `InertPlugin` is registered (no hooks). Plugin state on disk is untouched. |
 
-To verify a new version: install it in a venv, run the full test suite (including the integration test),
-run the Raspberry Pi checklist in [raspberry-pi-testing.md](raspberry-pi-testing.md), then add the version
-to `VERIFIED_VERSIONS` in `adapters/adapter_factory.py` and update this table.
+The policy lives in one place in code (`VERIFIED_VERSIONS` / `SUPPORTED_MAJORS` in `adapters/adapter_factory.py`) and
+is mirrored by the wheel dependency in `pyproject.toml`; a unit test fails if they disagree. To verify a new version
+follow [development.md](development.md#changing-supported-photobooth-app-versions).
+
+Independent version concepts: plugin version (SemVer, `__version__`), supported photobooth-app major (9), verified
+photobooth-app versions (9.2.2), gallery integration API (v1), and photobooth-app's plugin entry point group name
+(`photobooth11` — a name, not a version).
 
 At startup the v9 adapter also verifies (`compatibility_problems()`): hook names and argument names,
 `Mediaitem`/`Cacheditem` columns, and `MediacollectionService` methods. Any problem disables the plugin
@@ -20,7 +24,7 @@ with the reason shown in the Admin Center dashboard.
 
 | Topic | Finding (file) |
 |---|---|
-| Plugin discovery | `plugins/__init__.py`: `sys.path.append("./plugins/")`; every package in `./plugins/` is imported as `<name>.<name>` and `<Name>` (title case, `_` removed) is instantiated and registered with pluggy. |
+| Plugin discovery | `plugins/__init__.py`: `ENTRY_POINT_GROUP = "photobooth11"`; every entry point value in that group is imported with `importlib.import_module`, then every package in `./plugins/` (appended to `sys.path`) as `<name>.<name>`. For each module, `<last name part>.title().replace("_", "")` is instantiated (only `AttributeError` is caught: plugin skipped) and registered with pluggy under the module name. A duplicate name makes pluggy raise and photobooth-app stops (handled, D22). Verified against the installed 9.2.2 package and by the package lifecycle test. |
 | Lifecycle | `PluginManagerService.__init__` calls `init`; `start`/`stop` are called from the container. The plugin manager starts **before** the media collection service, and `container.reload()` (after config changes) calls `stop` then `start` again. |
 | Config | Plugins expose `self._config` (a `BaseConfig`); `list_configurable_plugins()` shows it in the Admin Center; JSON stored in `config/plugin_<name>.json` with secrets in plain text (plugin restricts the file to 0600). |
 | `collection_files_added` | `MediacollectionService.add_item`: DB commit, then hook with `[processed]` (priority −1 visible / +1 hidden), then a second call with `[captured_original]` (+2). |
@@ -35,6 +39,17 @@ with the reason shown in the Admin Center dashboard.
 | Cache | `Cacheditem` rows reference `mediaitems.id` without cascade; deleting media leaves cache rows and files behind. |
 | REST API | Public list excludes `show_in_gallery=false` items and does not expose `job_identifier` or `captured_original`, so the adapter uses read-only SQLAlchemy model queries. |
 | Timestamps | `created_at` is SQLite `CURRENT_TIMESTAMP` (UTC, naive). |
+
+## Verified packaging behavior (pipx 1.7.1 on Debian Trixie, pip 26)
+
+| Topic | Finding |
+|---|---|
+| `pipx inject` | Installs into the existing venv; fails cleanly if the venv does not exist; with `--no-index --find-links` and an unsatisfied `photobooth-app==` pin it fails with `ResolutionImpossible` and changes nothing. |
+| Extra indexes | With `--index-url` and an extra index from `/etc/pip.conf` (Raspberry Pi OS: piwheels), pip replaces photobooth-app to satisfy the pin. Hence `--no-index` (D18). |
+| `pipx inject --force … --upgrade` / `==X.Y.Z` | Upgrades / downgrades only the plugin. |
+| `pipx uninject` | Also uninstalls dependencies, i.e. photobooth-app. Use `--leave-deps` (D19). |
+| `pipx reinstall photobooth-app` | Reinstalls photobooth-app from its original spec and re-injects the plugin with the recorded spec and pip args. |
+| `pipx install --force photobooth-app==9.2.2` | Restores photobooth-app and keeps injected packages. |
 
 ## Known limitations (cannot be fully solved from a plugin without patching upstream)
 
