@@ -12,6 +12,14 @@ and `docs/status.md` before making changes. Requirements: `docs/original-develop
 - GitHub owner: **`robbmaclean`** (`https://github.com/robbmaclean/photoz-gallery-sync-plugin`). **Never use the
   account `robbmacleanhsi` anywhere in this repository** (URLs, badges, docs, config, commit metadata examples).
 - Commits use the repo-local identity `Robb MacLean <robb@robbmaclean.com>`. Never use the owner's work email here.
+- **All GitHub access for this project goes through the `github-personal` SSH host alias** (the owner's personal
+  account): the remote is `git@github-personal:robbmaclean/photoz-gallery-sync-plugin.git`. Never change it to
+  `github.com`/HTTPS or push, fetch or clone through any other host alias or credential. The `gh` CLI and GitHub MCP
+  tools on this machine may be signed in as `robbmacleanhsi`: do not use them for this project unless
+  `gh auth status` shows `robbmaclean` as the active account. Otherwise read public data (workflow runs, jobs,
+  annotations, releases, tags) anonymously via `https://api.github.com/repos/robbmaclean/photoz-gallery-sync-plugin/...`
+  and ask the owner for anything that needs authentication (e.g. job logs).
+- Every push to `main` publishes a release; push only when the owner asked for it or a fix to a failed release run is needed.
 
 ## Permanent architectural rules
 

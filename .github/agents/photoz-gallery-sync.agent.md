@@ -16,6 +16,10 @@ photobooth-app's existing environment.
 - Name everywhere: `photoz-gallery-sync-plugin` (import package `photoz_gallery_sync_plugin`).
 - GitHub repository: `robbmaclean/photoz-gallery-sync-plugin`. Never use the account `robbmacleanhsi` in this repository.
 - Commit identity (repo-local git config): `Robb MacLean <robb@robbmaclean.com>`. Never use the owner's work email.
+- Use only the `github-personal` SSH host alias for GitHub (`git@github-personal:robbmaclean/photoz-gallery-sync-plugin.git`).
+  Never use the `gh` CLI or GitHub MCP tools unless `gh auth status` shows `robbmaclean` as active; read public data
+  anonymously from `https://api.github.com/repos/robbmaclean/photoz-gallery-sync-plugin/...` instead. Pushing to
+  `main` publishes a release, so push only when asked.
 
 ## Before you change anything
 
