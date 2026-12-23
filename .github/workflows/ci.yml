@@ -79,8 +79,8 @@ jobs:
           echo "Package version: \`$version\` (dashboard shows \`$display\`)" >> "$GITHUB_STEP_SUMMARY"
       - name: Package lifecycle test of the built wheel (pipx install, discovery, upgrade, rollback, uninstall, other versions)
         run: docker compose run --rm package-test
-      - name: Checksums
-        run: cd dist && sha256sum -- *.whl > SHA256SUMS && cat SHA256SUMS
+      - name: Checksums (written by the build service)
+        run: cat dist/SHA256SUMS
       - name: Upload wheel
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -96,8 +96,6 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
-    env:
-      DOCKER_DEFAULT_PLATFORM: linux/arm64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,8 +103,13 @@ jobs:
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64
+      # arm64 only after QEMU is installed: the QEMU setup itself must run the runner's native (amd64) helper image
+      - name: Use linux/arm64 for the following docker commands
+        run: echo "DOCKER_DEFAULT_PLATFORM=linux/arm64" >> "$GITHUB_ENV"
       - name: Build development image
         run: docker compose build
+      - name: Check the image is arm64
+        run: docker compose run --rm -T shell uname -m | grep -x aarch64
       - name: Unit and integration tests
         run: docker compose run --rm test
       - name: Build wheel

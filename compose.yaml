@@ -31,14 +31,14 @@ services:
   format:          # applies lint fixes and formatting to the source tree
     <<: *dev
     command: sh -c "ruff check --fix . && ruff format ."
-  build:           # wheel + metadata check -> ./dist on the host; version from APP_VERSION/APP_BRANCH/APP_BUILD_NUMBER (CI), else 0.0.0+local
+  build:           # wheel + metadata check + SHA256SUMS -> ./dist on the host (written in the container: dist/ is root-owned on Linux); version from APP_VERSION/APP_BRANCH/APP_BUILD_NUMBER (CI), else 0.0.0+local
     <<: *dev
     environment:
       APP_VERSION: ${APP_VERSION:-}
       APP_BRANCH: ${APP_BRANCH:-}
       APP_BUILD_NUMBER: ${APP_BUILD_NUMBER:-}
       PYTEST_ADDOPTS: "-p no:cacheprovider"
-    command: sh -c "rm -rf dist && python -m build --wheel --no-isolation --outdir dist && twine check --strict dist/*"
+    command: sh -c "rm -rf dist && python -m build --wheel --no-isolation --outdir dist && twine check --strict dist/*.whl && cd dist && sha256sum -- *.whl > SHA256SUMS"
   package-test:    # installs the built wheel from ./dist into a real pipx photobooth-app environment
     <<: *dev
     command: python tools/package_lifecycle_test.py --wheel-dir dist
