@@ -241,7 +241,11 @@ class SyncEngine:
             if latest is not None and record.revision < latest:
                 return
             if not record.processed.is_file():
-                logger.warning(f"processed file missing for {record.identifier}: {record.processed}")
+                # Reconciliation retries every cycle (the file may be restored); warn only on first detection.
+                if self.store.record_gap(record.identifier, record.revision, "file_missing"):
+                    logger.warning(f"processed file missing for {record.identifier} revision {record.revision}: {record.processed}")
+                else:
+                    logger.debug(f"processed file still missing for {record.identifier} revision {record.revision}")
                 return
             pending = self.snapshots.prepare(record.processed, link=False)
             # If the revision changed while copying, the content may belong to a newer edit: never mislabel it.

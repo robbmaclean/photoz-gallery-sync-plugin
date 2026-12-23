@@ -338,6 +338,11 @@ class Store:
             )
             if file_role == "processed":
                 self.set_latest_revision(c, identifier, revision)
+                # the file reappeared (e.g. restored from a backup): the revision is no longer lost
+                c.execute(
+                    "DELETE FROM revision_gaps WHERE identifier = ? AND revision = ? AND reason = 'file_missing'",
+                    (identifier, revision),
+                )
             for gap in gaps:
                 self._record_gap(c, identifier, gap, "not_observed")
             return int(cur.lastrowid or 0)
@@ -410,15 +415,17 @@ class Store:
         return self._one("SELECT * FROM events WHERE event_id = ?", (event_id,))
 
     # ---------------------------------------------------------------- revision gaps
-    def _record_gap(self, conn: sqlite3.Connection, identifier: str, revision: int, reason: str) -> None:
-        conn.execute(
+    def _record_gap(self, conn: sqlite3.Connection, identifier: str, revision: int, reason: str) -> bool:
+        cur = conn.execute(
             "INSERT OR IGNORE INTO revision_gaps(identifier, revision, reason, detected_at) VALUES (?, ?, ?, ?)",
             (identifier, revision, reason, to_iso(utc_now())),
         )
+        return cur.rowcount > 0
 
-    def record_gap(self, identifier: str, revision: int, reason: str) -> None:
+    def record_gap(self, identifier: str, revision: int, reason: str) -> bool:
+        """Returns True if the gap was newly recorded."""
         with self.transaction() as c:
-            self._record_gap(c, identifier, revision, reason)
+            return self._record_gap(c, identifier, revision, reason)
 
     def gaps(self) -> list[sqlite3.Row]:
         return self._query("SELECT * FROM revision_gaps ORDER BY detected_at")

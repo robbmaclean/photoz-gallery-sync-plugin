@@ -81,7 +81,7 @@ Raspberry Pi: photobooth-app 9.2.2 in its pipx venv (systemd user service, cwd ~
 | `deletions` | every deletion intent with `origin` (`kiosk`/`gallery`/`retention`), `scope`, local and remote status. Tombstones = kiosk/gallery origins |
 | `meta` | deletion feed cursor, archive sequence counter, `schema_version` and `min_reader_version` (D17) |
 | `events` | event info returned by upload acknowledgments |
-| `revision_gaps` | revisions that could not be preserved (`overlapping_edit`, `not_observed`) |
+| `revision_gaps` | revisions that could not be preserved (`overlapping_edit`, `not_observed`, `file_missing` — the last is cleared if the file reappears and is snapshotted) |
 
 ## Failure handling
 

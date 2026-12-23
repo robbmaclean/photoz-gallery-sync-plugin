@@ -13,7 +13,7 @@ Last updated: 2026-12-22 (unreleased; the first release from `main` will be `1.0
 - [x] Upload queue: priorities, per-file backoff with jitter, global pause on network/auth/version errors,
       idempotent retries, archival acknowledgment verification
 - [x] Metadata extraction incl. job relationships, component order, capture-time trust + same-boot correction
-- [x] Revision preservation with overlap detection and gap recording
+- [x] Revision preservation with overlap detection and gap recording (incl. `file_missing`, warned once per revision)
 - [x] Offline share tokens (QR), late token registration, revocation never undone
 - [x] Kiosk deletion → tombstone, collage deletion → job deletion, gallery deletion feed → local deletion,
       resurrection protection, bulk clear treated as local-only

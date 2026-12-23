@@ -251,6 +251,26 @@ def test_reconciliation_picks_up_media_missed_while_disabled(h):
     assert [g["revision"] for g in h.store.gaps()] == [0]  # never observed, recorded as a gap
 
 
+def test_missing_processed_file_warns_once_and_recovers_when_restored(h, caplog):
+    h.adapter.engine = None  # existing media from before the plugin was enabled
+    item = h.adapter.capture_image()
+    content = item.processed.read_bytes()
+    item.processed.unlink()
+    h.adapter.engine = h.engine
+
+    with caplog.at_level("WARNING", logger="photoz_gallery_sync_plugin.core.engine"):
+        h.sync(cycles=3)
+    assert len([r for r in caplog.records if "processed file missing" in r.getMessage()]) == 1
+    assert [(g["revision"], g["reason"]) for g in h.store.gaps()] == [(0, "file_missing")]
+    assert processed_uploads(h.state, item.identifier) == []
+    assert len([u for u in h.state.uploads if u["file_role"] == "original"]) == 1
+
+    item.processed.write_bytes(content)
+    h.sync()
+    assert [u["revision"] for u in processed_uploads(h.state, item.identifier)] == [0]
+    assert h.store.gaps() == []
+
+
 def test_interrupted_snapshot_is_recovered(h):
     h.go_offline()
     item = h.adapter.capture_image()

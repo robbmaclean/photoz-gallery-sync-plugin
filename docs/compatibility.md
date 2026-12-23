@@ -69,6 +69,9 @@ with the reason shown in the Admin Center dashboard.
    plugin holds snapshots of every unarchived revision and original until acknowledged.
 4. **Missed hooks while disabled.** Reconciliation only sees the current revision of each item;
    intermediate revisions created while the plugin was disabled are recorded as `not_observed` gaps.
+   If an item's processed file is gone from disk (removed outside photobooth-app), its current revision is
+   recorded once as a `file_missing` gap (one log warning); reconciliation keeps checking and uploads it if
+   the file is restored. The camera original is still uploaded if present.
 5. **Orphaned upstream cache rows.** The plugin deletes cache *files* of deleted media but does not modify
    photobooth-app's database, so orphaned `cacheditems` rows remain (as they do upstream).
 6. **Retention vs. a simultaneous edit.** Retention re-hashes each file immediately before calling
