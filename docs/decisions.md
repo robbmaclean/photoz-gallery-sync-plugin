@@ -31,10 +31,15 @@ A media item that disappears without the plugin seeing an intentional deletion (
 upstream DB delete and hook, manual removal) is marked `missing`. Pending uploads continue from snapshots and
 no tombstone is sent. Losing a deletion is recoverable (delete in the gallery); losing a photo is not.
 
-### D7 — Late share-token registration endpoint
-QR links are usually requested before the upload finishes, so a token often exists only after the first
-upload. Added `PUT /media/{id}/share-token` (with token creation time and clock trust) to the contract.
-Revoked/rejected are terminal locally.
+### D7 — Share-token registration rides on uploads (supersedes the late registration endpoint)
+The shared contract (`photoz/contracts/gallerysync-v1.openapi.yaml`) has no registration endpoint: a token works once
+an upload of its item carried `photo_share_token_hash`, and the acknowledgment reports `share_token.status`. The
+earlier plugin-only `PUT /media/{id}/share-token` never existed in the gallery, so collage QR codes (the collage has no
+camera original, and its only upload usually finishes before the kiosk asks for the QR code) were never registered.
+Now: the token of every gallery-visible item is created when the item is added, before its first upload is queued;
+a token created after all files were archived is sent with an exact retry (`200 duplicate`) of an archived file read
+from the unchanged local copy. A hash is only sent with its own item's uploads because the gallery rejects a hash
+already bound to another item. Revoked/rejected stay terminal locally.
 
 ### D8 — Retention ordering without trusting time
 Removal order uses a monotonically increasing archive sequence, not timestamps. The grace period requires a

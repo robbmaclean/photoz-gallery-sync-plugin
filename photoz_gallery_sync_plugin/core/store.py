@@ -455,9 +455,11 @@ class Store:
             )
 
     def tokens_awaiting_registration(self) -> list[sqlite3.Row]:
+        """Unregistered tokens whose item is archived and has no queued upload left that would carry the hash."""
         return self._query(
             """SELECT t.* FROM share_tokens t WHERE t.status = 'unregistered'
-               AND EXISTS (SELECT 1 FROM files f WHERE f.identifier = t.identifier AND f.status = 'archived')"""
+               AND EXISTS (SELECT 1 FROM files f WHERE f.identifier = t.identifier AND f.status = 'archived')
+               AND NOT EXISTS (SELECT 1 FROM files f WHERE f.identifier = t.identifier AND f.status = 'pending')"""
         )
 
     # ---------------------------------------------------------------- deletions / tombstones

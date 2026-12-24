@@ -118,15 +118,6 @@ class GalleryClient:
     def get_media(self, identifier: str) -> ApiResult:
         return self._request("GET", f"/media/{quote(identifier)}")
 
-    def register_share_token(self, identifier: str, token_hash: str, created_at: str, created_at_trusted: bool) -> ApiResult:
-        payload = {
-            "device_id": self.device_id,
-            "photo_share_token_hash": token_hash,
-            "token_created_at": created_at,
-            "token_created_at_trusted": created_at_trusted,
-        }
-        return self._request("PUT", f"/media/{quote(identifier)}/share-token", json=payload)
-
     def post_deletion(self, operation_id: str, scope: str, target_identifier: str) -> ApiResult:
         payload = {"operation_id": operation_id, "device_id": self.device_id, "scope": scope, "identifier": target_identifier}
         return self._request("POST", "/deletions", json=payload)

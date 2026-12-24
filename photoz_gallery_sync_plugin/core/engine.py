@@ -24,7 +24,7 @@ from .clock import Clock
 from .models import COMPOSITE_MEDIA_TYPES, MediaRecord
 from .retention import RetentionPlan, plan_retention, recycle_files_safe_to_remove
 from .settings import SyncSettings
-from .snapshots import SnapshotDir, sha256_file
+from .snapshots import PendingSnapshot, SnapshotDir, sha256_file
 from .store import ARCHIVED, CONFLICT, LOST, ORIGIN_KIOSK, ORIGIN_RETENTION, REJECTED, Store
 from .tokens import hash_share_token, new_share_token
 from .util import content_type_for, normalize_uuid, same_path, to_iso
@@ -178,15 +178,17 @@ class SyncEngine:
 
     def share_links(self, identifier: Any) -> list[str]:
         try:
-            media_id = normalize_uuid(identifier)
-            row = self.store.get_or_create_token(
-                media_id, new_share_token, hash_share_token, created_at=to_iso(self.clock.now()), clock_trusted=self.clock.is_trusted()
-            )
+            row = self._ensure_token(normalize_uuid(identifier))
             self.wake()
             return [self.settings.share_url(row["token"])]
         except Exception:
             logger.exception("could not create share link")
             return []
+
+    def _ensure_token(self, identifier: str) -> sqlite3.Row:
+        return self.store.get_or_create_token(
+            identifier, new_share_token, hash_share_token, created_at=to_iso(self.clock.now()), clock_trusted=self.clock.is_trusted()
+        )
 
     def _guard(self, fn, *args, **kwargs) -> None:
         try:
@@ -209,6 +211,10 @@ class SyncEngine:
         if live:
             self._job_activity[record.job_identifier] = self.clock.monotonic()
         self._remember(record, live=live)
+        if live and record.show_in_gallery:
+            # Persist the QR token before the first upload is queued: the kiosk asks for the share link only after
+            # the item is presented, and a collage has no camera original whose later upload could carry the hash.
+            self._ensure_token(record.identifier)
         if path is None or same_path(path, record.processed):
             self._snapshot_processed(record)
         if record.captured_original is not None and (path is None or same_path(path, record.captured_original)):
@@ -458,7 +464,7 @@ class SyncEngine:
             if isinstance(result.body.get("event"), dict):
                 self.store.set_media_event(media["identifier"], result.body["event"])
             if "photo_share_token_hash" in metadata:
-                self._apply_token_status(media["identifier"], result.body.get("share_token_status"))
+                self._apply_token_status(media, result.body)
             return False
         if result.outcome is Outcome.CONFLICT:
             logger.error(f"gallery reports immutable conflict for {row['identifier']} {row['file_role']} r{row['revision']}")
@@ -535,34 +541,67 @@ class SyncEngine:
         return metadata
 
     # ================================================================ share token registration
-    def _apply_token_status(self, identifier: str, status: Any) -> None:
+    def _apply_token_status(self, media: sqlite3.Row, body: dict[str, Any]) -> str | None:
+        """Record ``share_token.status`` of an acknowledgment for an upload that carried the token hash."""
+        info = body.get("share_token")
+        status = info.get("status") if isinstance(info, dict) else None
         if status in ("registered", "revoked", "rejected"):
-            self.store.set_token_status(identifier, status)
+            self.store.set_token_status(media["identifier"], status)
+        log = logger.info if status == "registered" else logger.warning
+        log(f"share token of {media['media_type']} {media['identifier']} (job {media['job_identifier']}): {status or 'no status acknowledged'}")
+        return status
+
+    def _token_carrier(self, media: sqlite3.Row) -> tuple[sqlite3.Row, PendingSnapshot] | None:
+        """A fresh copy of an already archived file of ``media`` whose content still matches the archive."""
+        archived = [f for f in self.store.files_for(media["identifier"]) if f["status"] == "archived"]
+        archived.sort(key=lambda f: (f["file_role"] != "processed", -f["revision"]))
+        for row in archived:
+            source = media["processed_path"] if row["file_role"] == "processed" else media["original_path"]
+            if not source or not Path(source).is_file():
+                continue
+            pending = self.snapshots.prepare(Path(source), link=False)
+            if pending.sha256 == row["sha256"] and pending.byte_size == row["byte_size"]:
+                return row, pending
+            self.snapshots.discard(pending)  # edited since (that revision's own upload carries the hash)
+        return None
 
     def _register_tokens(self) -> None:
+        """Register tokens created after every file of their item was archived.
+
+        The API has no separate registration request: the hash travels with an upload. An exact retry of an archived
+        file is acknowledged as a duplicate (nothing changes in the archive) and registers the hash.
+        """
         for token in self.store.tokens_awaiting_registration():
             if self._stop.is_set() or not self._network_allowed():
                 return
             key = f"token:{token['identifier']}"
             if self._in_backoff(key):
                 continue
-            result = self.client.register_share_token(
-                token["identifier"], token["token_hash"], token["created_at"], bool(token["created_clock_trusted"])
-            )
-            if result.ok:
+            attempts = self._attempts.get(key, 0) + 1
+            self._attempts[key] = attempts
+            media = self.store.get_media(token["identifier"])
+            if media is None or self.store.is_tombstoned(media["identifier"], media["job_identifier"]):
+                continue
+            carrier = self._token_carrier(media)
+            if carrier is None:
+                self.store.set_token_status(media["identifier"], "unregistered", "no unchanged local copy of an archived file to carry the token")
+                self._schedule_retry(key, attempts)
+                continue
+            row, pending = carrier
+            try:
+                result = self.client.upload_media(self._metadata(row, media, token), pending.partial_path)
+            finally:
+                self.snapshots.discard(pending)
+            if result.ok and self._ack_matches(result.body, row):
                 self._network_success()
-                self._apply_token_status(token["identifier"], result.body.get("status", "registered"))
-                if result.body.get("status") not in ("registered", "revoked", "rejected"):
-                    self.store.set_token_status(token["identifier"], "registered")
-            elif result.error_code in ("token_revoked", "token_rejected"):
-                self.store.set_token_status(token["identifier"], result.error_code.removeprefix("token_"), result.message)
+                if self._apply_token_status(media, result.body) not in ("registered", "revoked", "rejected"):
+                    self._schedule_retry(key, attempts)
             elif result.outcome is Outcome.DELETED:
-                self.store.set_token_status(token["identifier"], "rejected", "media deleted")
+                self._apply_gallery_tombstone(result.body, media["identifier"])
             elif self._handle_common_failure(result, "share token registration"):
                 return
             else:
-                attempts = self._attempts.get(key, 0) + 1
-                self._attempts[key] = attempts
+                self.store.set_token_status(media["identifier"], "unregistered", f"{result.error_code or result.status_code}: {result.message}")
                 self._schedule_retry(key, attempts, result.retry_after)
 
     # ================================================================ deletions

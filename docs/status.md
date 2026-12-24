@@ -14,7 +14,8 @@ Last updated: 2026-12-22 (unreleased; the first release from `main` will be `1.0
       idempotent retries, archival acknowledgment verification
 - [x] Metadata extraction incl. job relationships, component order, capture-time trust + same-boot correction
 - [x] Revision preservation with overlap detection and gap recording (incl. `file_missing`, warned once per revision)
-- [x] Offline share tokens (QR), late token registration, revocation never undone
+- [x] Offline share tokens (QR) created when an item is added, registered with the item's uploads (`share_token.status`),
+      late tokens via an exact-retry upload, revocation never undone; collage/animation/multicamera QR codes covered
 - [x] Kiosk deletion → tombstone, collage deletion → job deletion, gallery deletion feed → local deletion,
       resurrection protection, bulk clear treated as local-only
 - [x] Reconciliation of missed media/revisions and vanished items
@@ -37,7 +38,7 @@ Last updated: 2026-12-22 (unreleased; the first release from `main` will be `1.0
       (the amd64 and emulated arm64 jobs have not run on GitHub yet)
 - [x] One-time package repository setup ([package-repository-setup.md](package-repository-setup.md)); publishing to
       DreamHost over SSH from GitHub Actions works
-- [x] Gallery implements API v1 including the plugin additions; deployed to `https://staging.photoz.robbmaclean.com`
+- [x] Gallery implements API v1 (`photoz/contracts/gallerysync-v1.openapi.yaml`); deployed to `https://staging.photoz.robbmaclean.com`
       (booth credentials: gallery App settings → Photo booths → Add photo booth)
 - [ ] Run [raspberry-pi-testing.md](raspberry-pi-testing.md) on the real kiosk against a staging gallery
       (incl. install from the package repository and the Admin Center menu label)

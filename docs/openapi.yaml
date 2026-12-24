@@ -65,16 +65,26 @@ components:
         token_created_at_trusted: { type: boolean }
     ArchivalAck:
       type: object
-      required: [status, identifier, revision, file_role, sha256]
+      required: [status, identifier, job_identifier, revision, file_role, sha256, byte_size, duplicate, event_created, event, share_token]
       properties:
         status: { type: string, const: archived }
         identifier: { type: string, format: uuid }
+        job_identifier: { type: string }
         revision: { type: integer }
         file_role: { type: string, enum: [processed, original] }
         sha256: { type: string }
+        byte_size: { type: integer, minimum: 0 }
+        duplicate: { type: boolean, description: "True for an exact retry (nothing changed in the archive)." }
         event_created: { type: boolean }
         event: { $ref: "#/components/schemas/Event" }
-        share_token_status: { type: string, enum: [registered, revoked, rejected] }
+        share_token:
+          type: object
+          required: [status]
+          properties:
+            status:
+              type: string
+              enum: [none, registered, revoked, rejected]
+              description: "none = no photo_share_token_hash was sent; registered = the QR link works."
     DeletionRecord:
       type: object
       required: [operation_id, scope, target_identifier]
@@ -143,35 +153,6 @@ paths:
                   deleted: { type: boolean }
                   share_token_status: { type: string, enum: [none, registered, revoked, rejected] }
         "404": { $ref: "#/components/responses/Error" }
-  /media/{identifier}/share-token:
-    put:
-      summary: Register a share token hash for an already uploaded media item
-      parameters:
-        - { name: identifier, in: path, required: true, schema: { type: string, format: uuid } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [device_id, photo_share_token_hash, token_created_at, token_created_at_trusted]
-              properties:
-                device_id: { type: string }
-                photo_share_token_hash: { type: string, pattern: "^[0-9a-f]{64}$" }
-                token_created_at: { type: string, format: date-time }
-                token_created_at_trusted: { type: boolean }
-      responses:
-        "200":
-          description: Registration result
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  status: { type: string, enum: [registered, revoked, rejected] }
-        "404": { $ref: "#/components/responses/Error" }
-        "409": { $ref: "#/components/responses/Error" }
-        "410": { $ref: "#/components/responses/Error" }
   /deletions:
     post:
       summary: Record an intentional deletion (tombstone) from the photo booth

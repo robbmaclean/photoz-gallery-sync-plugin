@@ -53,16 +53,19 @@ Raspberry Pi: photobooth-app 9.2.2 in its pipx venv (systemd user service, cwd ~
      originals are **hard-linked** (never rewritten in v9; survives app deletion/bulk clear),
    - re-reads the revision after copying; if it changed, the snapshot is discarded and a revision gap is
      recorded instead of risking a mislabeled revision,
+   - for a gallery-visible item, creates its share token if it has none yet (so the first upload carries the hash),
    - inserts an upload row (`files`) and wakes the worker. No network access.
 2. **QR code (app thread, local only).** `get_share_links` returns `<base>/share/<token>`. The token is
-   created (256-bit, URL-safe) and committed before it is returned; it is stable per media item.
+   created (256-bit, URL-safe) and committed before it is returned; it is stable per media item. For a collage,
+   animation or multicamera job photobooth-app presents (and asks for the QR code of) the finished composite item.
 3. **Worker (one background thread).** Each cycle:
    - startup recovery (finish/remove `.partial` snapshots, re-queue `rejected`),
    - periodic reconciliation (every `sync_interval_seconds`): finds items/revisions not queued, marks
      vanished items `missing` (never treated as deletions), re-applies tombstones to restored items,
    - applies pending local deletions through the application (`delete_item`),
    - network (skipped while paused): push kiosk tombstones → upload queue (priority: visible processed,
-     hidden processed, originals; per-file backoff with jitter) → register late share tokens → pull the
+     hidden processed, originals; per-file backoff with jitter; the item's unregistered token hash rides along) →
+     register late share tokens (exact retry of an archived file) → pull the
      gallery deletion feed (periodic),
    - applies newly learned deletions, then retention (periodic, if enabled).
 4. **Deletion hook.** `collection_files_deleted` fires after the row is gone, so the engine resolves the

@@ -102,8 +102,6 @@ class _Handler(BaseHTTPRequestHandler):
             self._upload()
         elif method == "GET" and len(parts) == 2 and parts[0] == "media":
             self._get_media(parts[1])
-        elif method == "PUT" and len(parts) == 3 and parts[0] == "media" and parts[2] == "share-token":
-            self._register_token(parts[1])
         elif method == "POST" and parts == ["deletions"]:
             self._post_deletion()
         elif method == "GET" and parts == ["deletions"]:
@@ -153,14 +151,17 @@ class _Handler(BaseHTTPRequestHandler):
                 self._error(410, "media_deleted", deletion={"operation_id": op, "scope": scope, "target_identifier": target})
                 return
             s.uploads.append(meta)
+            duplicate = False
             if role == "processed":
                 key = (ident, meta["revision"])
                 if key in s.processed and s.processed[key] != meta["sha256"]:
                     self._error(409, "immutable_conflict")
                     return
+                duplicate = key in s.processed
                 s.processed[key] = meta["sha256"]
                 s.processed_content[key] = content
             else:
+                duplicate = (ident, meta["sha256"]) in s.originals
                 s.originals[(ident, meta["sha256"])] = content
             m = s.media.setdefault(ident, {"job_identifier": job, "meta": meta})
             if role == "processed":
@@ -168,12 +169,17 @@ class _Handler(BaseHTTPRequestHandler):
             slug = (meta.get("captured_at") or "1970-01-01")[:10]
             created = slug not in s.events
             event = s.events.setdefault(slug, {"id": f"evt-{slug}", "name": f"Event {slug}", "slug": slug, "settings": {}})
-            token_status = None
-            if meta.get("photo_share_token_hash"):
-                if ident in s.revoked:
+            # Like the gallery: any upload (also an exact retry) registers the hash; a hash bound to another item is rejected.
+            token_status = "none"
+            token_hash = meta.get("photo_share_token_hash")
+            if token_hash:
+                owner = next((i for i, h in s.tokens.items() if h == token_hash), None)
+                if owner not in (None, ident):
+                    token_status = "rejected"
+                elif ident in s.revoked:
                     token_status = "revoked"
                 else:
-                    s.tokens[ident] = meta["photo_share_token_hash"]
+                    s.tokens[ident] = token_hash
                     token_status = "registered"
             if s.store_then_fail_next > 0:
                 s.store_then_fail_next -= 1
@@ -182,17 +188,19 @@ class _Handler(BaseHTTPRequestHandler):
         body = {
             "status": "archived",
             "identifier": ident,
+            "job_identifier": job,
             "revision": meta["revision"],
             "file_role": role,
             "sha256": meta["sha256"],
+            "byte_size": meta["byte_size"],
+            "duplicate": duplicate,
             "event_created": created,
             "event": event,
+            "share_token": {"status": token_status},
         }
-        if token_status:
-            body["share_token_status"] = token_status
         if s.ack_override is not None:
             body.update(s.ack_override)
-        self._send(201, body)
+        self._send(200 if duplicate else 201, body)
 
     def _get_media(self, ident: str) -> None:
         s = self.state
@@ -213,19 +221,6 @@ class _Handler(BaseHTTPRequestHandler):
                     "share_token_status": "revoked" if ident in s.revoked else ("registered" if ident in s.tokens else "none"),
                 },
             )
-
-    def _register_token(self, ident: str) -> None:
-        s = self.state
-        payload = json.loads(self._body() or b"{}")
-        with s.lock:
-            if ident in s.revoked:
-                self._error(409, "token_revoked")
-                return
-            if ident not in s.media:
-                self._error(404, "media_not_found")
-                return
-            s.tokens[ident] = payload["photo_share_token_hash"]
-        self._send(200, {"status": "registered"})
 
     def _post_deletion(self) -> None:
         s = self.state

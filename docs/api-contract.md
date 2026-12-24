@@ -27,7 +27,7 @@ Every non-2xx response uses:
 | HTTP | `code` examples | Plugin behavior |
 |---|---|---|
 | 401 / 403 | `authentication_failed`, `device_mismatch`, `device_disabled` | Pause all sync for 10 min. Capture unaffected. |
-| 409 | `immutable_conflict`, `token_revoked`, `token_rejected` | Upload: keep snapshot, mark `conflict`, stop retrying. Token: mark terminal. |
+| 409 | `revision_conflict`, `identifier_conflict` | Upload: keep snapshot, mark `conflict`, stop retrying. |
 | 410 | `media_deleted`, `job_deleted` | Terminal tombstone: cancel uploads and apply the deletion locally. |
 | 426 or `unsupported_*` | `unsupported_client_version`, `unsupported_photobooth_version` | Pause sync for 1 h. |
 | 408, 425, 429, 5xx, or `retryable: true` | `temporarily_unavailable` | Retry with exponential backoff + jitter; `Retry-After` honored. |
@@ -82,18 +82,31 @@ Success (`200` or `201`) — returned only after the file and metadata are durab
 {
   "status": "archived",
   "identifier": "media-uuid",
+  "job_identifier": "job-uuid",
   "revision": 1,
   "file_role": "processed",
   "sha256": "content-hash",
+  "byte_size": 123456,
+  "duplicate": false,
   "event_created": false,
   "event": { "id": "immutable-event-id", "name": "Event name", "slug": "2026-12-22", "settings": {} },
-  "share_token_status": "registered"
+  "share_token": { "status": "registered" }
 }
 ```
 
 The plugin treats the upload as archived **only if** `status == "archived"` and `identifier`, `file_role`,
-`sha256` (and `revision` for processed files) match what was sent. `share_token_status`
-**(plugin addition)** is `registered`, `revoked` or `rejected` when a token hash was sent.
+`sha256` (and `revision` for processed files) match what was sent. `share_token.status` is `none` (no hash sent),
+`registered` (the QR link works), `revoked` or `rejected` (both terminal for the plugin). `200` with
+`duplicate: true` answers an exact retry; it still registers a `photo_share_token_hash` it carries.
+
+Share token registration (no separate endpoint):
+
+- The hash travels with an upload of the item the QR code was shown for. The gallery binds a hash to the first item
+  that carried it and rejects it for any other item, so the plugin sends a token only with its own item's uploads.
+- The plugin creates the token of every gallery-visible item when the item is added (before its first upload is
+  queued), so the first upload — for a collage, animation or multicamera item usually its only one — carries it.
+- A token that only exists after all files of its item were archived (e.g. the add hook was missed) is registered by
+  an exact retry of an archived file, read from the unchanged local file.
 
 The gallery determines event membership (and creates events) from its own date-range rules. The plugin never creates events.
 
@@ -115,21 +128,6 @@ Archival status for the authenticated device:
 ```
 
 `404 media_not_found` if unknown. Used by the plugin as a second check before local retention removes media.
-
-## PUT /media/{identifier}/share-token **(plugin addition)**
-
-Registers a share token hash created after the media was already uploaded (QR codes are usually shown
-before the upload completes). Body:
-
-```json
-{ "device_id": "booth-1", "photo_share_token_hash": "hex", "token_created_at": "2026-12-22T18:00:05Z", "token_created_at_trusted": true }
-```
-
-- `200 {"status": "registered"}` (idempotent for the same hash).
-- `409 token_revoked` / `409 token_rejected`: terminal. The plugin never re-registers the token.
-- `404 media_not_found`: the plugin retries later.
-- The gallery should conservatively reject (`token_rejected`) registrations it cannot prove predate a
-  relevant revocation (e.g. `token_created_at_trusted == false` after an emergency revocation).
 
 ## POST /deletions
 

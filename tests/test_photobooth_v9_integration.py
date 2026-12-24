@@ -8,6 +8,7 @@ photobooth-app creates its data folders in the current directory on import, so t
 
 from __future__ import annotations
 
+import hashlib
 import importlib.metadata
 import importlib.util
 import json
@@ -164,6 +165,15 @@ def test_end_to_end_with_real_hooks(app):
     components, collage = app.add_collage(4)
     wait_for(lambda: all((str(m.id), 0) in state.processed for m in [*components, collage]))
     assert {state.media[str(m.id)]["job_identifier"] for m in [*components, collage]} == {str(collage.job_identifier)}
+    # the kiosk asks for the QR code of the presented (finished) collage after its upload; that token must open it
+    hook_links = app.pm.hook.get_share_links(filepath_local=collage.processed, identifier=collage.id, revision=0)
+    token = [link for links in hook_links for link in links][0].rsplit("/", 1)[1]
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    wait_for(lambda: state.tokens.get(str(collage.id)) == token_hash)
+    job_uploads = [u for u in state.uploads if u["job_identifier"] == str(collage.job_identifier)]
+    carriers = [(u["identifier"], u["media_type"], u["file_role"]) for u in job_uploads if u.get("photo_share_token_hash") == token_hash]
+    assert carriers and set(carriers) == {(str(collage.id), "collage", "processed")}
+    wait_for(lambda: plugin._engine.store.get_token(str(collage.id))["status"] == "registered")
     service.delete_item(service.get_item(collage.id, False))
     wait_for(lambda: service.get_items_relto_job(collage.job_identifier) == [])
     wait_for(lambda: any(d["identifier"] == str(collage.job_identifier) and d["scope"] == "job" for d in state.received_deletions))

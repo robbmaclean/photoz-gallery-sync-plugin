@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import re
 
+import pytest
+
 from photoz_gallery_sync_plugin.core.tokens import hash_share_token
 
 
@@ -142,13 +144,57 @@ def test_qr_link_generated_offline_is_stable_and_minimal(h):
 
 
 def test_token_created_after_upload_is_registered_later(h):
+    h.adapter.engine = None  # hook missed: the item is found by reconciliation, so no token exists before its uploads
     item = h.adapter.capture_image()
+    h.adapter.engine = h.engine
     h.sync()
-    assert item.identifier not in h.state.tokens
-    h.engine.share_links(item.identifier)
+    assert item.identifier not in h.state.tokens and h.engine.stats()["pending_uploads"] == 0
+    uploads_before = len(h.state.uploads)
+
+    token = h.engine.share_links(item.identifier)[0].rsplit("/", 1)[1]
     h.sync()
-    assert item.identifier in h.state.tokens
+    assert h.state.tokens[item.identifier] == hash_share_token(token)
     assert h.store.get_token(item.identifier)["status"] == "registered"
+    # carried by an exact retry of the archived processed file: nothing new is archived
+    retry = h.state.uploads[uploads_before:]
+    assert [(u["file_role"], u["revision"]) for u in retry] == [("processed", 0)]
+    assert retry[0]["photo_share_token_hash"] == hash_share_token(token)
+    assert ("PUT", f"/api/v1/media/{item.identifier}/share-token") not in h.state.requests
+
+
+@pytest.mark.parametrize("media_type", ["collage", "animation", "multicamera"])
+def test_collage_qr_token_is_registered_with_finished_collage_upload(h, media_type):
+    components, collage = h.adapter.capture_collage(4, media_type=media_type)
+    h.sync()  # the finished collage is archived before the kiosk asks for its QR code
+    link = h.engine.share_links(collage.identifier)[0]  # photobooth-app presents the finished collage item
+    token = link.rsplit("/", 1)[1]
+    assert re.fullmatch(r"[A-Za-z0-9_-]{43}", token)
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    job_uploads = [u for u in h.state.uploads if u["job_identifier"] == collage.job_identifier]
+    carriers = [u for u in job_uploads if u.get("photo_share_token_hash") == token_hash]
+    assert carriers and all(u["identifier"] == collage.identifier for u in carriers)
+    assert carriers[0] == {**carriers[0], "media_type": media_type, "show_in_gallery": True, "file_role": "processed", "revision": 0}
+    assert not any(u.get("photo_share_token_hash") for u in job_uploads if u["identifier"] != collage.identifier)
+    assert h.state.tokens[collage.identifier] == token_hash
+    assert h.store.get_token(collage.identifier)["status"] == "registered"
+
+    h.sync()
+    assert h.engine.share_links(collage.identifier) == [link]
+    assert all(token not in str(u) for u in h.state.uploads)
+
+
+def test_late_collage_token_is_registered_by_exact_retry_of_the_collage(h):
+    h.adapter.engine = None  # hooks missed: reconciliation queues the job without tokens
+    components, collage = h.adapter.capture_collage(4)
+    h.adapter.engine = h.engine
+    h.sync()
+    assert h.engine.stats()["pending_uploads"] == 0 and not h.state.tokens
+
+    token = h.engine.share_links(collage.identifier)[0].rsplit("/", 1)[1]
+    h.sync()
+    assert h.state.tokens == {collage.identifier: hash_share_token(token)}
+    assert h.store.get_token(collage.identifier)["status"] == "registered"
 
 
 def test_revoked_token_is_not_resurrected_by_retries(h):
