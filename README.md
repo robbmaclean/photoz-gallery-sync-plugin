@@ -110,8 +110,8 @@ Nothing restarts or upgrades automatically.
 1. **Gallery** (`https://photoz.robbmaclean.com`, or `https://staging.photoz.robbmaclean.com` for testing): sign in as
    admin → **App settings → Photo booths → Add photo booth**. Copy the **device id** and **credential** it shows;
    the credential is shown **only once** (lost it? use **New credential** there).
-2. **Booth:** photobooth-app Admin Center → configuration → plugins → **Photoz Gallery Sync**
-   (exact menu label not yet checked on the Pi):
+2. **Booth:** photobooth-app Admin Center → configuration → **Photoz Gallery Sync** tab
+   (exact menu label not yet checked on the Pi; the field help texts repeat where to find the device ID and token):
    - **Gallery base URL** = the gallery address from step 1 (no `/api/v1`)
    - **Device ID** = the device id
    - **Device API token** = the credential
@@ -147,8 +147,9 @@ Nothing restarts or upgrades automatically.
   (recorded as a "revision gap", never mislabeled), and a crash in the middle of photobooth-app's own delete can
   lose that deletion intent (the photo is then still archived; delete it in the gallery). Details in
   [compatibility](docs/compatibility.md#known-limitations-cannot-be-fully-solved-from-a-plugin-without-patching-upstream).
-- **Do not copy the plugin into `~/photobooth-data/plugins/`.** The installed package is used; a copy there is
-  ignored with an error in the log.
+- **Do not copy the plugin into `~/photobooth-data/plugins/`.** The installed package is used. A copy named
+  `photoz_gallery_sync_plugin` there stops photobooth-app from starting (it fails to import it); a copy under
+  another name disables the plugin with a clear status.
 
 More help: [installation troubleshooting](docs/installation-troubleshooting.md) ·
 [recovery and rollback](docs/recovery-and-rollback.md) · [migration from Rclone](docs/migration-from-rclone.md).

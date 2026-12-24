@@ -52,13 +52,4 @@ def test_package_dependency_matches_verified_versions():
     pins = [d for d in project["dependencies"] if d.startswith("photobooth-app")]
     assert pins == [f"photobooth-app>={m},<{m + 1}" for m in sorted(SUPPORTED_MAJORS)], "keep pyproject dependency and SUPPORTED_MAJORS in sync"
     assert all(int(v.split(".")[0]) in SUPPORTED_MAJORS for v in VERIFIED_VERSIONS)
-    assert project["entry-points"]["photobooth11"] == {"photoz_gallery_sync_plugin": "photoz_gallery_sync_plugin.photoz_gallery_sync_plugin"}
-
-
-def test_second_registration_is_rejected_the_way_photobooth_skips_broken_plugins(monkeypatch):
-    from photoz_gallery_sync_plugin.adapters import single_instance
-
-    monkeypatch.setattr(single_instance, "_instance_created", False)
-    InertPlugin()
-    with pytest.raises(AttributeError):  # photobooth-app v9 catches AttributeError and skips the duplicate
-        InertPlugin()
+    assert project["entry-points"]["photobooth11"] == {"photoz_gallery_sync_plugin": "photoz_gallery_sync_plugin.photoz_gallery_sync"}

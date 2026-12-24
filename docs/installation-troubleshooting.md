@@ -13,7 +13,7 @@ Commands are the ones from the README; `FL` below stands for
 | `externally-managed-environment` | You used `pip install` instead of `pipx inject`. | Use the README commands; never `sudo pip`. |
 | photobooth-app missing after uninstall | `pipx uninject` was run without `--leave-deps`. | `pipx install --force photobooth-app==<your previous version>`, restart. |
 | Installed, but no "Photoz Gallery Sync" card after restart | photobooth-app not restarted, or the plugin failed to import. | `systemctl --user restart photobooth-app`; `journalctl --user -u photobooth-app -b \| grep -iE "photoz\|plugin"`. |
-| Log: `discovered twice` | A copy exists in `~/photobooth-data/plugins/photoz_gallery_sync_plugin`. | Delete that directory and restart. |
+| photobooth-app does not start; log: `ModuleNotFoundError: No module named 'photoz_gallery_sync_plugin.photoz_gallery_sync_plugin'` | A copy exists in `~/photobooth-data/plugins/photoz_gallery_sync_plugin` (photobooth-app imports `./plugins/<name>` as `<name>.<name>`; the installed package no longer has that module). | Delete that directory and restart. |
 | Card: `disabled: another copy of this plugin is registered` | An old directory install (e.g. `~/photobooth-data/plugins/photoz_gallery_sync`) is present. | Delete it and restart. |
 | Card warning: `photobooth-app X has not been tested` | A 9.x release other than 9.2.2. | Works; retention stays off unless allowed under Advanced. |
 | Log: `not supported; plugin disabled` / `hooks changed` | photobooth-app was changed to another major, or a 9.x release changed a hook. | Return to a working photobooth-app version or wait for a plugin release; the queue is kept. |

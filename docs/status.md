@@ -23,7 +23,8 @@ Last updated: 2026-12-22 (unreleased; the first release from `main` will be `1.0
       cache and recycle cleanup, resumable operations; off by default on untested photobooth-app versions
 - [x] Installation requires only the photobooth-app major version (`>=9,<10`); install + start checked on 9.0.0–9.2.2
 - [x] Addendum 1: wheel packaging with `photobooth11` entry point, exact photobooth-app pin, duplicate
-      registration guard, Docker dev environment, pipx lifecycle test, static index publisher,
+      copies under other names disable the plugin (a `./plugins/photoz_gallery_sync_plugin` copy is no longer
+      handled, D22), Docker dev environment, pipx lifecycle test, static index publisher,
       CI and release workflows, README/docs restructure
 - [x] Automatic versioning: GitVersion 7 + Conventional Commits, version injected at build time, every `main`
       build released and tagged `vX.Y.Z`; scenarios checked with GitVersion 7.0.2 in a scratch repository

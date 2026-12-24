@@ -22,7 +22,7 @@ and Docker (Compose). Docker is **not** used on the Raspberry Pi. Commands are i
 
 ```
 photoz_gallery_sync_plugin/      the plugin (only this goes into the wheel)
-  photoz_gallery_sync_plugin.py  entry module (photobooth11 entry point)
+  photoz_gallery_sync.py  entry module (photobooth11 entry point; its name is the Admin Center tab label)
   adapters/                      photobooth-app version-specific code
   core/                          version-independent logic
 tests/                           pytest suite (fakes, mock gallery, real photobooth-app integration)
@@ -36,7 +36,7 @@ docker/  compose.yaml            development environment
 | Layer | Command | What it covers |
 |---|---|---|
 | Unit | `docker compose run --rm unit` | Engine, store, retention, deletion, tokens, publisher with `tests/fakes.py` (simulated capture/edit/delete events) and `tests/mock_gallery.py` (HTTP server implementing the API contract). |
-| Integration | `docker compose run --rm integration` | Real photobooth-app 9.2.2: entry-point discovery, duplicate copy handling, Admin Center config, adapter contract, real hooks/DB/deletion end to end. |
+| Integration | `docker compose run --rm integration` | Real photobooth-app 9.2.2: entry-point discovery, Admin Center config, adapter contract, real hooks/DB/deletion end to end. |
 | Package lifecycle | `docker compose run --rm build && docker compose run --rm package-test` | The built wheel with real pipx: install, discovery, start, upgrade, rollback, `pipx reinstall`, uninstall, a missing photobooth-app, another 9.x release (installs and runs) and another major (refused), all with a Raspberry Pi OS style extra index, no dependency changes. |
 | Raspberry Pi | manual | [raspberry-pi-testing.md](raspberry-pi-testing.md) |
 

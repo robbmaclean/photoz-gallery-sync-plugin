@@ -18,10 +18,21 @@ class Connection(BaseModel):
     )
     gallery_base_url: str = Field(
         default="https://photoz.robbmaclean.com",
-        description="Base URL of the Photoz gallery (https only). QR codes point to <base>/share/<token>; the API is <base>/api/v1.",
+        description="Base URL of the Photoz gallery (https only); the API is <base>/api/v1. QR codes shown on the booth link to "
+        "<base>/share/<photo token>, for example https://photoz.robbmaclean.com/share/Xk3vQ9mT7pL2wR8sN4yB6cH1dF5gJ0aZ-eU_iO2tK7q. "
+        "Every photo, collage or animation gets its own random 43-character token, created offline on the booth. The gallery uses "
+        "it to authorize the guest and to open the correct event and photo; the link contains nothing else.",
     )
-    device_id: str = Field(default="", description="Device ID registered for this photo booth in the gallery.")
-    device_api_token: SecretStr = Field(default=SecretStr(""), description="Device API token issued by the gallery. Never shown in QR codes or logs.")
+    device_id: str = Field(
+        default="",
+        description="Device ID of this photo booth. Tip: add the booth in the Photoz gallery under App settings → Photo booths; "
+        "it shows the device ID and the device API token to copy here.",
+    )
+    device_api_token: SecretStr = Field(
+        default=SecretStr(""),
+        description="Device API token issued for this booth in the Photoz gallery (App settings → Photo booths). It authenticates "
+        "the booth's uploads and deletions only; it is never shown in QR codes or logs.",
+    )
     sync_interval_seconds: int = Field(
         default=60, ge=15, le=3600, description="Interval for periodic reconciliation and deletion sync. New photos are uploaded immediately."
     )

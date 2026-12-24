@@ -4,9 +4,10 @@ Short records of decisions that are not obvious from the code. Newest last.
 
 ### D1 — Name and layout (updated by D16)
 Project, repository and distribution: `photoz-gallery-sync-plugin` (GitHub owner `robbmaclean`). photobooth-app v9
-imports the module named by the entry point and instantiates `<module>.title().replace("_", "")`, so the import
-package and entry module are `photoz_gallery_sync_plugin` and the class `PhotozGallerySyncPlugin`. The entry module
-selects the implementation per photobooth-app version.
+imports the module named by the entry point, instantiates `<module>.title().replace("_", "")` and registers the
+plugin under the module's dotted name; the Admin Center shows the last segment as the configuration tab. So the import
+package is `photoz_gallery_sync_plugin`, the entry module `photoz_gallery_sync` (tab "Photoz Gallery Sync") and the
+class `PhotozGallerySync`. The entry module selects the implementation per photobooth-app version.
 
 ### D2 — Hook implementations live in the version-specific layer
 pluggy matches hook implementations by method/argument names, so hook signatures are version specific.
@@ -114,11 +115,14 @@ Development, tests, builds and CI run in a Debian Trixie container with Debian's
 Pi. The production Pi never uses Docker. The package lifecycle test uses the real pipx and a locally served index
 created by the real publisher, so the operator commands in the README are exercised verbatim.
 
-### D22 — Duplicate registration
-photobooth-app registers entry-point plugins and then `./plugins/` packages; a same-named copy would be registered
-twice and pluggy would raise, stopping photobooth-app. The plugin's constructor raises `AttributeError` on a second
-instantiation, which photobooth-app treats as "broken plugin, skipped". Copies under other names (legacy
-`photoz_gallery_sync`) are detected at `start` and the plugin disables itself with a clear status.
+### D22 — Duplicate registration (updated)
+Copies under other names than the installed module (e.g. legacy `./plugins/photoz_gallery_sync`) are detected at
+`start` and the plugin disables itself with a clear status. A copy named `./plugins/photoz_gallery_sync_plugin` is no
+longer handled: since the entry module became `photoz_gallery_sync` (D1), photobooth-app's unguarded import of
+`photoz_gallery_sync_plugin.photoz_gallery_sync_plugin` fails and photobooth-app does not start. The owner chose
+manual cleanup of the only affected booth over keeping a compatibility module at the old path forever, which
+deliberately drops Addendum 1's "prevent duplicate registration" protection for that one name (documented in the
+README and installation troubleshooting). The former `single_instance` guard was removed with it.
 
 ### D23 — Require only the photobooth-app major version
 Owner requirement: installation must succeed on any release of the supported major. The wheel declares

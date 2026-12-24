@@ -2,7 +2,7 @@
 
 Run with the photobooth-app venv's interpreter (e.g. ``$PIPX_HOME/venvs/photobooth-app/bin/python``). It imports
 photobooth-app the way the application does (native plugin discovery) in a temporary working directory and
-prints a JSON report. Optional: add a duplicate copy in ./plugins/ and start the plugin with a test config.
+prints a JSON report. Optional: start the plugin with a test config.
 """
 
 from __future__ import annotations
@@ -11,28 +11,20 @@ import argparse
 import importlib.metadata
 import json
 import os
-import shutil
 import sys
 from pathlib import Path
 
-PLUGIN_NAME = "photoz_gallery_sync_plugin.photoz_gallery_sync_plugin"
+PLUGIN_NAME = "photoz_gallery_sync_plugin.photoz_gallery_sync"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", required=True, type=Path)
-    parser.add_argument("--duplicate-copy", action="store_true")
     parser.add_argument("--start", action="store_true", help="enable with an unreachable test gallery and run start/stop")
     args = parser.parse_args()
 
     args.data_dir.mkdir(parents=True, exist_ok=True)
     os.chdir(args.data_dir)
-    if args.duplicate_copy:
-        import photoz_gallery_sync_plugin
-
-        target = Path("plugins/photoz_gallery_sync_plugin")
-        if not target.exists():
-            shutil.copytree(Path(photoz_gallery_sync_plugin.__file__).parent, target, ignore=shutil.ignore_patterns("__pycache__"))
     if args.start:
         Path("config").mkdir(exist_ok=True)
         Path("config/plugin_photoz_gallery_sync.json").write_text(

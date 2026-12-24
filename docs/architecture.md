@@ -5,8 +5,9 @@
 ```
 Raspberry Pi: photobooth-app 9.2.2 in its pipx venv (systemd user service, cwd ~/photobooth-data)
  └─ site-packages/photoz_gallery_sync_plugin/   ← this repo's wheel, injected with pipx
-     (entry point group "photobooth11" → photoz_gallery_sync_plugin.photoz_gallery_sync_plugin)
-     photoz_gallery_sync_plugin.py          entry: PhotozGallerySyncPlugin = factory.plugin_class(version)
+     (entry point group "photobooth11" → photoz_gallery_sync_plugin.photoz_gallery_sync; the module name is the
+      registered plugin name, shown as the "Photoz Gallery Sync" configuration tab)
+     photoz_gallery_sync.py                 entry: PhotozGallerySync = factory.plugin_class(version)
      adapters/                              ── everything photobooth-app-version specific ──
        photobooth_adapter.py                PhotoboothAdapter (ABC, version independent)
        adapter_factory.py                   version detection + selection, compatibility policy (VERIFIED_VERSIONS)
@@ -14,7 +15,6 @@ Raspberry Pi: photobooth-app 9.2.2 in its pipx venv (systemd user service, cwd ~
        photobooth_v9_plugin.py              pluggy hookimpls + Admin Center stats (thin, delegates)
        photobooth_v9_config.py              Admin Center config (pydantic BaseConfig)
        inert_plugin.py                      registered on unsupported versions (no hooks)
-       single_instance.py                   rejects a second registration (duplicate ./plugins/ copy)
      core/                                  ── version independent, no photobooth imports ──
        engine.py                            SyncEngine: hook handlers + background worker
        store.py                             durable SQLite state + versioned schema migrations

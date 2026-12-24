@@ -82,10 +82,9 @@ class Lifecycle:
         out = self.pipx("runpip", PHOTOBOOTH, "list", "--format=json", quiet=True).stdout
         return {p["name"].lower(): p["version"] for p in json.loads(out[out.index("[") :])}
 
-    def inspect(self, *, start: bool = False, duplicate: bool = True) -> dict:
+    def inspect(self, *, start: bool = False) -> dict:
         python = self.work / "pipx" / "venvs" / PHOTOBOOTH / "bin" / "python"
         cmd = [str(python), str(REPO / "tools" / "check_installed_plugin.py"), "--data-dir", str(self.data_dir)]
-        cmd += ["--duplicate-copy"] if duplicate else []
         cmd += ["--start"] if start else []
         result = subprocess.run(cmd, env=self.env, capture_output=True, text=True, cwd=self.work)
         if result.returncode != 0:
@@ -147,7 +146,7 @@ def full_lifecycle(lc: Lifecycle, v1: str, versions: dict[str, str], release) ->
     expect(set(after) - set(baseline) == {PROJECT} and all(after[k] == v for k, v in baseline.items()), "install only adds the plugin")
     report = lc.inspect(start=True)
     expect(report["registered"] and report["class"] == "PhotozGallerySyncV9", "photobooth-app discovers the plugin natively")
-    expect(report["copies"] == 1, "a duplicate copy in ./plugins/ is not registered twice")
+    expect(report["copies"] == 1, "the plugin is registered once")
     expect(report["configurable"], "plugin configuration is available in the Admin Center")
     expect(report["plugin_version"] == v1 and str(report["status"]).startswith("running"), f"version {v1} starts")
     state = lc.data_dir / "photoz-gallery-sync" / "state.sqlite"

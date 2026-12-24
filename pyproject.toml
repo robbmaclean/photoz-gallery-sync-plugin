@@ -25,7 +25,7 @@ Issues = "https://github.com/robbmaclean/photoz-gallery-sync-plugin/issues"
 # photobooth-app v9 discovers installed plugins in the entry point group "photobooth11"
 # (verified in photobooth-app 9.2.2 src/photobooth/plugins/__init__.py; newer docs mention another name).
 [project.entry-points.photobooth11]
-photoz_gallery_sync_plugin = "photoz_gallery_sync_plugin.photoz_gallery_sync_plugin"
+photoz_gallery_sync_plugin = "photoz_gallery_sync_plugin.photoz_gallery_sync"
 
 # No version is stored in the repository: hatch_build.py derives it from APP_VERSION (set by CI from GitVersion).
 [tool.hatch.version]

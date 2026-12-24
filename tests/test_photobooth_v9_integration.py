@@ -2,7 +2,7 @@
 
 Runs in the Docker dev environment (``docker compose run --rm integration``), where photobooth-app 9.2.2 is
 installed and this project is installed in editable mode, so photobooth-app discovers the plugin through its
-real ``photobooth11`` entry point. A duplicate copy in ``./plugins/`` is added to check it is ignored safely.
+real ``photobooth11`` entry point.
 photobooth-app creates its data folders in the current directory on import, so the tests run in a temp dir.
 """
 
@@ -13,7 +13,6 @@ import importlib.metadata
 import importlib.util
 import json
 import os
-import shutil
 import time
 import uuid
 from pathlib import Path
@@ -33,8 +32,7 @@ pytestmark = [
     ),
 ]
 
-PLUGIN_NAME = "photoz_gallery_sync_plugin.photoz_gallery_sync_plugin"
-REPO_PACKAGE = Path(__file__).resolve().parents[1] / "photoz_gallery_sync_plugin"
+PLUGIN_NAME = "photoz_gallery_sync_plugin.photoz_gallery_sync"
 
 
 def wait_for(condition, timeout: float = 15.0) -> None:
@@ -53,7 +51,6 @@ def app(tmp_path_factory):
     os.chdir(workdir)
     gallery = MockGallery().__enter__()
     try:
-        shutil.copytree(REPO_PACKAGE, workdir / "plugins" / "photoz_gallery_sync_plugin", ignore=shutil.ignore_patterns("__pycache__"))
         (workdir / "config").mkdir()
         (workdir / "config" / "plugin_photoz_gallery_sync.json").write_text(
             json.dumps(
@@ -118,7 +115,7 @@ def test_plugin_is_discovered_once_through_entry_point(app):
 
     plugin = app.pm.get_plugin(PLUGIN_NAME)
     assert isinstance(plugin, PhotozGallerySyncV9)
-    assert [p for p in app.pm.get_plugins() if isinstance(p, PhotozGallerySyncV9)] == [plugin]  # duplicate dir copy ignored
+    assert [p for p in app.pm.get_plugins() if isinstance(p, PhotozGallerySyncV9)] == [plugin]
     assert PLUGIN_NAME in app.container.pluginmanager_service.list_configurable_plugins()
     schema = plugin._config.get_schema()
     assert "connection" in schema["properties"]

@@ -21,7 +21,6 @@ from ..core.store import Store
 from .adapter_factory import PhotoboothAdapterFactory, VersionSupport, classify_version, detect_photobooth_version
 from .photobooth_v9_adapter import PhotoboothV9Adapter
 from .photobooth_v9_config import CONFIG_FILE, PhotozGallerySyncConfig
-from .single_instance import claim_single_instance
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +67,6 @@ def _restrict_permissions(path: Path, mode: int) -> None:
 
 class PhotozGallerySyncV9(BasePlugin[PhotozGallerySyncConfig]):
     def __init__(self) -> None:
-        claim_single_instance()
         super().__init__()
         self._config = PhotozGallerySyncConfig()
         self._adapter: PhotoboothV9Adapter | None = None
